@@ -83,3 +83,19 @@ test("never has more than 4 queries in flight", () => {
   }
   assert.ok(gl.created <= 4, `created ${gl.created}`);
 });
+test("a disjoint event also drops results still in flight", () => {
+  let ready = false,
+    disjointOnce = true;
+  const gl = fakeGl({ ready: () => ready });
+  gl.getParameter = () => {
+    const d = disjointOnce;
+    disjointOnce = false; // reading the flag clears it, as in WebGL
+    return d;
+  };
+  const t = new GpuTimer(gl);
+  t.begin();
+  t.end();
+  t.poll(() => assert.fail("in-flight result must be dropped"));
+  ready = true;
+  t.poll(() => assert.fail("in-flight result must be dropped"));
+});

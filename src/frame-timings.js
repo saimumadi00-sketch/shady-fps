@@ -64,12 +64,16 @@ export class GpuTimer {
     if (!this.supported) return;
     const gl = this.gl;
     // A disjoint event (power state change, tab switch) invalidates every result in flight.
-    const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT);
+    // Reading the flag clears it, so drop pending queries too, not only finished ones.
+    if (gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
+      while (this.pending.length) this.free.push(this.pending.pop());
+      return;
+    }
     while (this.pending.length) {
       const q = this.pending[0];
       if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
       this.pending.shift();
-      if (!disjoint) onResult(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+      onResult(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
       this.free.push(q);
     }
   }
