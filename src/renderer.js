@@ -1,6 +1,7 @@
 // WebGL 2 renderer: instanced arena/actors plus a separate animated first-person triangle mesh.
 import { drawCharacter } from "./characters.js";
 import { cameraMatrix } from "./math.js";
+import { gpuPreference } from "./frame-timings.js";
 import { reloadPose, animateWeapon } from "./reload-animation.js";
 import { weaponMesh, weaponAim } from "./weapon-models.js";
 import {
@@ -89,7 +90,7 @@ export class Renderer {
       antialias: false,
       alpha: false,
       stencil: false,
-      powerPreference: "low-power",
+      powerPreference: gpuPreference(matchMedia("(pointer: coarse)").matches),
     });
     if (!gl)
       throw Error(

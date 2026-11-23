@@ -19,6 +19,7 @@ const FILES = [
   "./src/maps/freedm-dm01.js",
   "./src/maps/tdm-maps.js",
   "./src/renderer.js",
+  "./src/frame-timings.js",
   "./src/viewmodel.js",
   "./src/combat-fx.js",
   "./src/weapon-models.js",
