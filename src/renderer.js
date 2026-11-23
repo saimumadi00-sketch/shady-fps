@@ -1,7 +1,7 @@
 // WebGL 2 renderer: instanced arena/actors plus a separate animated first-person triangle mesh.
 import { drawCharacter } from "./characters.js";
 import { cameraMatrix } from "./math.js";
-import { gpuPreference } from "./frame-timings.js";
+import { gpuPreference, GpuTimer } from "./frame-timings.js";
 import { reloadPose, animateWeapon } from "./reload-animation.js";
 import { weaponMesh, weaponAim } from "./weapon-models.js";
 import {
@@ -97,6 +97,7 @@ export class Renderer {
         "WebGL 2 is unavailable. Enable hardware acceleration in your browser, or try a compatible browser.",
       );
     this.gl = gl;
+    this.gpuTimer = new GpuTimer(gl);
     // Fail early with shader diagnostics instead of silently drawing an empty canvas.
     const compile = (type, code) => {
       let s = gl.createShader(type);
@@ -262,9 +263,12 @@ export class Renderer {
     this.drawCalls++;
   }
   // Draw the world, actors/effects, then a camera-relative weapon with its own depth layer.
-  render(game, quality, time) {
+  // `timings` is passed only during matches, so menu frames never reach the GPU average.
+  render(game, quality, time, timings) {
     const g = this.gl,
       p = game.player;
+    this.gpuTimer.poll((ms) => timings?.add("gpu", ms));
+    if (timings) this.gpuTimer.begin();
     this.resize(quality.scale);
     g.useProgram(this.program);
     g.uniform1f(this.surfaceDetail, quality.shadows ? 1 : 0);
@@ -503,5 +507,6 @@ export class Renderer {
       g.vertexAttrib1f(7, 0);
       this.drawCalls++;
     }
+    this.gpuTimer.end();
   }
 }

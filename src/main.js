@@ -581,8 +581,9 @@ try {
         );
       } else footsteps.clear();
       const renderStart = performance.now();
-      renderer.render(game, quality, game.time);
-      if (game.match.state === "playing")
+      const playing = game.match.state === "playing";
+      renderer.render(game, quality, game.time, playing ? timings : null);
+      if (playing)
         timings.add("render", performance.now() - renderStart);
       if (game.match.state === "playing") {
         hud.frame(game, renderer);
