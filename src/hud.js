@@ -148,7 +148,7 @@ export class HUDController {
       : 0;
   }
   // Refresh score, ammo, health, notices, and death countdown from the current snapshot of state.
-  update(game, quality, renderer) {
+  update(game, quality, renderer, timings) {
     const n = this.nodes,
       a = game.player,
       m = game.match,
@@ -287,7 +287,7 @@ export class HUDController {
     }
     n.stats.textContent = !this.showStats
       ? ""
-      : `${quality.fps} fps · ${Math.round(quality.scale * 100)}% resolution · ${renderer.drawCalls} draw calls · ${game.online ? game.networkLabel || "Connecting" : "Offline"}`;
+      : `${quality.fps} fps · ${Math.round(quality.scale * 100)}% resolution · ${renderer.drawCalls} draw calls · ${timings ? timings.label() + " · " : ""}${game.online ? game.networkLabel || "Connecting" : "Offline"}`;
   }
   // Build a safely escaped scoreboard sorted by team and eliminations.
   end(game) {

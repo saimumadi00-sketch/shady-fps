@@ -2,6 +2,7 @@
 import { NetworkClient } from "./network.js";
 import { InputManager } from "./input.js";
 import { SettingsManager, QualityManager, AudioManager } from "./settings.js";
+import { FrameTimings } from "./frame-timings.js";
 import { FootstepTracker, lineOfSound } from "./audio.js";
 import { outpostMap } from "./outpost-map.js";
 import { TDM_MAPS, tdmMap, tdmOverview } from "./maps/tdm-maps.js";
@@ -91,6 +92,7 @@ try {
   $("settingsMount").innerHTML = settingsPanelHTML();
   const settings = new SettingsManager(),
     quality = new QualityManager(settings),
+    timings = new FrameTimings(),
     audio = new AudioManager(settings);
   input = new InputManager($("canvas"), pause, controls);
   mountKeybinds(document, settings);
@@ -539,7 +541,9 @@ try {
     }
     if (game.match.state === "playing") {
       quality.update(raw);
+      timings.frame(raw);
       accumulator += Math.min(raw, 0.25);
+      const updateStart = performance.now();
       // Catch up simulation ticks without tying movement speed to monitor refresh rate.
       while (accumulator >= fixed) {
         if (!network) game.update(fixed, settings.aim);
@@ -549,6 +553,7 @@ try {
         }
         accumulator -= fixed;
       }
+      timings.add("update", performance.now() - updateStart);
     } else accumulator = 0;
     // Online end snapshots arrive asynchronously, outside the local tick loop.
     if (game.match.state === "ended" && $("menu").hidden && $("end").hidden) {
@@ -575,7 +580,10 @@ try {
           (kind, volume, source) => audio.play(kind, volume, 0, source),
         );
       } else footsteps.clear();
+      const renderStart = performance.now();
       renderer.render(game, quality, game.time);
+      if (game.match.state === "playing")
+        timings.add("render", performance.now() - renderStart);
       if (game.match.state === "playing") {
         hud.frame(game, renderer);
         // Incoming fire dulls what you hear as well as what you see.
@@ -588,7 +596,7 @@ try {
     // Throttle DOM updates separately from the rendering frame rate.
     hudTime += raw;
     if (hudTime > 0.05) {
-      hud.update(game, quality, renderer);
+      hud.update(game, quality, renderer, timings);
       if (input.touch) input.touchController.sync();
       hudTime = 0;
     }
