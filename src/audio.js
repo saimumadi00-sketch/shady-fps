@@ -8,8 +8,10 @@ import { rayBox } from "./math.js";
 // Cues beyond this distance are inaudible and skipped before allocating nodes.
 export const MAX_HEARING = 90;
 // Footsteps are low priority: drop them first when many voices are already playing.
-const MAX_VOICES = 36,
-  STEP_VOICE_LIMIT = 18;
+const MAX_VOICES = 72,
+  STEP_VOICE_LIMIT = 48,
+  // Metres within which a world sound is never dropped by the voice cap.
+  ALWAYS_HEARD = 25;
 
 // Per-weapon gunshot character: body pitch, crack filter frequency and tail length.
 const SHOT_TONE = [
@@ -96,6 +98,8 @@ export function sampleFor(kind, weapon = 0, positioned = false) {
 
 // Seconds over which the previous local report fades when the next round fires.
 export const CHOKE = 0.09;
+// Lowest cutoff (Hz) of the suppression muffle on world sounds.
+export const MUFFLE_FLOOR = 4500;
 // Sound takes time to arrive: distant gunfire lags its muzzle flash.
 export const SPEED_OF_SOUND = 343;
 // Share of a cue sent to the outdoor reverb. Distant cues are mostly echo.
@@ -182,7 +186,7 @@ export class AudioManager {
     }
     return impulse;
   }
-  // Incoming fire dulls hearing: 0 is clear, 1 is heavily muffled.
+  // Incoming fire dulls hearing: 0 is clear, 1 is muffled down to MUFFLE_FLOOR.
   setMuffle(amount) {
     const c = this.context;
     if (!c || !this.muffle) return;
@@ -190,7 +194,7 @@ export class AudioManager {
     if (Math.abs(a - (this.muffled || 0)) < 0.02) return;
     this.muffled = a;
     this.muffle.frequency.setTargetAtTime(
-      18000 * Math.pow(1500 / 18000, a),
+      18000 * Math.pow(MUFFLE_FLOOR / 18000, a),
       c.currentTime,
       0.05,
     );
@@ -225,14 +229,15 @@ export class AudioManager {
         this.master.ratio.value = 4;
         this.master.attack.value = 0.002;
         this.master.release.value = 0.12;
-        // Suppression muffle (see setMuffle), then master volume from Settings.
+        // Suppression muffle (see setMuffle) on world sounds only, feeding the master bus;
+        // the player's own cues go straight to master so feedback stays clear under fire.
         this.muffle = c.createBiquadFilter();
         this.muffle.type = "lowpass";
         this.muffle.frequency.value = 18000;
+        this.muffle.connect(this.master);
         this.volume = c.createGain();
         this.volume.gain.value = (this.settings.values.volume ?? 80) / 100;
-        this.master.connect(this.muffle);
-        this.muffle.connect(this.volume);
+        this.master.connect(this.volume);
         this.volume.connect(c.destination);
         // Shared outdoor reverb; cues send to it by kind and distance (reverbSend).
         try {
@@ -289,14 +294,18 @@ export class AudioManager {
     const level = (this.settings.values.volume ?? 80) / 100;
     if (level <= 0) return;
     if (this.volume) this.volume.gain.value = level;
-    if (this.voices >= (kind === "step" ? STEP_VOICE_LIMIT : MAX_VOICES))
-      return;
     let range = 0,
       path = null;
     if (source) {
       const l = this.listener;
       range = Math.hypot(source.x - l.x, source.y - l.y, source.z - l.z);
       if (range > MAX_HEARING) return;
+      // Only distant world sounds are capped: your own cues and anything close always play.
+      if (
+        range > ALWAYS_HEARD &&
+        this.voices >= (kind === "step" ? STEP_VOICE_LIMIT : MAX_VOICES)
+      )
+        return;
       path = propagation(range, this.occluded?.(l, source) || false);
     } else if (kind === "shot") {
       if (c.currentTime - this.lastShot < 0.026) return;
@@ -351,7 +360,7 @@ export class AudioManager {
       air.frequency.value = path.cutoff;
       out.connect(air);
       air.connect(panner);
-      panner.connect(this.master);
+      panner.connect(this.muffle);
       nodes.push(air, panner);
     } else out.connect(this.master);
     const length = this.voice(kind, weapon, t, out, nodes, Boolean(source));
