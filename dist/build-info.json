@@ -1,5 +1,5 @@
 {
-  "version": "ac327351fe2f",
+  "version": "a7cb70575c0a",
   "files": [
     "index.html",
     "arena.html",
@@ -37,7 +37,7 @@
     "assets/audio/death.wav",
     "sw.js"
   ],
-  "rawBytes": 1634548,
-  "gzipBytes": 1302457,
-  "brotliBytes": 1244231
+  "rawBytes": 1634848,
+  "gzipBytes": 1302558,
+  "brotliBytes": 1244353
 }

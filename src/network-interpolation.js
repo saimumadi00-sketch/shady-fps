@@ -17,6 +17,12 @@ export class SnapshotInterpolator {
     if (epoch !== this.epoch || (previous && packet.time < previous.time))
       this.clear();
     this.epoch = epoch;
+    // Forget the entire old visibility interval, even if presentation is still delayed.
+    const hidden = new Set(
+      packet.actors.filter((a) => a.hidden).map((a) => a.id),
+    );
+    for (const frame of this.frames)
+      frame.actors = frame.actors.filter((a) => !hidden.has(a.id));
     this.frames.push({
       received: now,
       time: packet.time,
@@ -36,12 +42,17 @@ export class SnapshotInterpolator {
       span > 0 ? Math.max(0, Math.min(1, (target - first.received) / span)) : 1;
     this.renderTime = first.time + (second.time - first.time) * t;
     return actors.map((actor) => {
+      // The footstep tracker retains IDs and resets on a >3 m discontinuity.
+      // An inactive sentinel makes reappearance reset it without stale coordinates.
+      if (actor.hidden) return { ...actor, x: Infinity, y: 0, z: Infinity };
       if (actor.id === playerId) return actor;
       const a = first.actors.find((a) => a.id === actor.id);
       const b = second.actors.find((a) => a.id === actor.id);
       if (
         !a ||
         !b ||
+        a.hidden ||
+        b.hidden ||
         a.spawnId !== actor.spawnId ||
         b.spawnId !== actor.spawnId ||
         a.alive !== actor.alive ||

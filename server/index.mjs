@@ -22,17 +22,38 @@ export function createMultiplayerServer({
   realtime = true,
   service = new RoomService(),
   lagMs = Number(process.env.MULTIPLAYER_LAG_MS || 0),
+  jitterMs = Number(process.env.MULTIPLAYER_JITTER_MS || 0),
 } = {}) {
   if (!Number.isFinite(lagMs) || lagMs < 0 || lagMs > 10000)
     throw new Error("lagMs must be between 0 and 10000.");
+  if (!Number.isFinite(jitterMs) || jitterMs < 0 || jitterMs > 10000)
+    throw new Error("jitterMs must be between 0 and 10000.");
   root = resolve(root);
   const pending = new Map();
-  const delay = (callback, cancel = () => {}) => {
-    if (!lagMs) return callback();
-    const timer = setTimeout(() => {
-      pending.delete(timer);
-      callback();
-    }, lagMs / 2);
+  const directions = new WeakMap();
+  const stalls = new WeakMap();
+  const delay = (client, direction, callback, cancel = () => {}) => {
+    const now = performance.now();
+    let order = directions.get(client);
+    if (!order) directions.set(client, (order = {}));
+    const queue = (order[direction + "Queue"] ||= []);
+    const due = Math.max(
+      now + lagMs / 2 + Math.random() * jitterMs,
+      order[direction] || 0,
+      direction === "down" ? stalls.get(client) || 0 : 0,
+    );
+    order[direction] = due;
+    if (due <= now && !queue.length) return callback();
+    const item = { callback, ready: false };
+    queue.push(item);
+    const timer = setTimeout(
+      () => {
+        pending.delete(timer);
+        item.ready = true;
+        while (queue[0]?.ready) queue.shift().callback();
+      },
+      Math.ceil(due - now),
+    );
     pending.set(timer, cancel);
   };
   const writeSnapshot = (client) => {
@@ -42,7 +63,7 @@ export function createMultiplayerServer({
     const line = JSON.stringify(snapshot) + "\n";
     // Recorded when the server sends, as in production, so simulated lag widens the claim gap.
     recordSentSnapshot(client, snapshot.time);
-    delay(() => {
+    delay(client, "down", () => {
       if (
         client.snapshotEpoch !== epoch ||
         client.stream !== stream ||
@@ -133,7 +154,10 @@ export function createMultiplayerServer({
           return json(res, 401, { error: "Session expired. Rejoin the room." });
         if (url.pathname === "/api/input") {
           const epoch = client.snapshotEpoch;
-          if (lagMs) await new Promise((resolve) => delay(resolve, resolve));
+          if (lagMs || jitterMs)
+            await new Promise((resolve) =>
+              delay(client, "up", resolve, resolve),
+            );
           if (!service.sessions.has(client.token))
             return json(res, 401, {
               error: "Session expired. Rejoin the room.",
@@ -219,6 +243,20 @@ export function createMultiplayerServer({
   return {
     server,
     service,
+    // Test-only transport control: hold future snapshots, preserving their order.
+    stallSnapshots(client, milliseconds) {
+      if (
+        !Number.isFinite(milliseconds) ||
+        milliseconds < 0 ||
+        milliseconds > 10000
+      )
+        throw new Error("Snapshot stall must be between 0 and 10000 ms.");
+      stalls.set(
+        client,
+        Math.max(performance.now(), directions.get(client)?.down || 0) +
+          milliseconds,
+      );
+    },
     close: () => {
       stop();
       server.close();

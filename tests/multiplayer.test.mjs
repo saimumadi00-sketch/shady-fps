@@ -45,6 +45,161 @@ function setup(mode = "tdm") {
   };
 }
 
+test("interest hides distant occluded enemies, retains roster, and caches bounded rays", () => {
+  const { service, host, friend, advance } = setup();
+  const game = host.room.game;
+  Object.assign(host.actor, { x: 0, y: 0, z: 0 });
+  Object.assign(friend.actor, { x: 120, y: 0, z: 0 });
+  Object.assign(game.actors[1], { x: 120, y: 0, z: 0 });
+  // A tall wall spans every head/body silhouette sample.
+  game.arena.solids = [{ x: 60, y: 3, z: 0, w: 2, h: 6, d: 20 }];
+  let rays = 0;
+  const ray = game.arena.ray.bind(game.arena);
+  game.arena.ray = (...args) => {
+    rays++;
+    return ray(...args);
+  };
+  const snapshot = service.snapshot(host);
+  const hidden = snapshot.actors[friend.actor.id];
+  assert.deepEqual(
+    Object.keys(hidden).sort(),
+    [
+      "id",
+      "name",
+      "team",
+      "classId",
+      "kills",
+      "deaths",
+      "alive",
+      "hidden",
+    ].sort(),
+  );
+  assert.equal(hidden.hidden, true);
+  assert.equal(snapshot.actors.length, game.actors.length);
+  assert.ok(
+    snapshot.actors
+      .filter((a) => a.team === host.actor.team)
+      .every((a) => !a.hidden),
+  );
+  assert.ok(rays <= 5 * 6);
+  const firstRays = rays;
+  service.snapshot(host);
+  assert.equal(rays, firstRays, "same-tick snapshots reuse rays");
+  // A shot away from the client must not leak the hidden shooter's muzzle.
+  friend.actor.cooldown = 0;
+  assert.equal(game.weapons.fire(friend.actor, Math.PI / 2, 0), true);
+  const shot = game.effects.next;
+  assert.equal(
+    service.snapshot(host).effects.some((e) => e.seq === shot),
+    false,
+  );
+  Object.assign(friend.actor, { x: 80 });
+  advance(1);
+  assert.equal(
+    service.snapshot(host).actors[friend.actor.id].x,
+    friend.actor.x,
+    "occluded enemy inside hearing range is included",
+  );
+  assert.equal(
+    service.snapshot(host).effects.some((e) => e.seq === shot),
+    true,
+  );
+  Object.assign(friend.actor, { x: 120 });
+  game.arena.solids = [];
+  advance(1);
+  assert.equal(
+    service.snapshot(host).actors[friend.actor.id].x,
+    friend.actor.x,
+    "distant visible enemy is included",
+  );
+});
+
+test("recent damage and incoming fire reveal a distant hidden enemy temporarily", () => {
+  const { service, host, friend, advance } = setup();
+  const game = host.room.game;
+  Object.assign(host.actor, { x: 0, y: 0, z: 0, shield: 0 });
+  Object.assign(friend.actor, { x: 120, y: 0, z: 0, shield: 0, cooldown: 0 });
+  game.arena.ray = () => 0;
+  assert.equal(service.snapshot(host).actors[friend.actor.id].hidden, true);
+  assert.equal(game.damage.apply(host.actor, 1, friend.actor), true);
+  assert.equal(
+    service.snapshot(host).actors[friend.actor.id].hidden,
+    undefined,
+  );
+  advance(65);
+  assert.equal(service.snapshot(host).actors[friend.actor.id].hidden, true);
+  assert.equal(game.weapons.fire(friend.actor, -Math.PI / 2, 0), true);
+  assert.equal(
+    service.snapshot(host).actors[friend.actor.id].hidden,
+    undefined,
+  );
+});
+
+test("hidden actors lose stale client poses and reappear without interpolation streaks", async () => {
+  const { NetworkClient } = await import("../src/network.js");
+  const { OfflineSimulation } = await import("../src/game.js");
+  const { FootstepTracker } = await import("../src/audio.js");
+  const { service, host, friend } = setup();
+  const input = { clear() {} };
+  const local = new OfflineSimulation(input, { play() {} }, Math.random);
+  const client = new NetworkClient(local, input, {
+    onState() {},
+    onDisconnect() {},
+  });
+  const footsteps = new FootstepTracker();
+  const sounds = [];
+  const track = () =>
+    footsteps.update(local.renderActors, local.player.id, (...args) =>
+      sounds.push(args),
+    );
+  const packet = service.snapshot(host);
+  const enemy = packet.actors[friend.actor.id];
+  Object.assign(enemy, { x: 1, y: 0, z: 0 });
+  client.apply(packet);
+  const hidden = {
+    ...packet,
+    time: packet.time + 0.05,
+    actors: packet.actors.map((a) =>
+      a.id === enemy.id
+        ? {
+            id: a.id,
+            name: a.name,
+            team: a.team,
+            classId: a.classId,
+            kills: 0,
+            deaths: 0,
+            alive: true,
+            hidden: true,
+          }
+        : a,
+    ),
+  };
+  client.apply(hidden);
+  client.renderActors(performance.now());
+  assert.equal(local.actors[enemy.id].alive, false);
+  assert.equal("x" in local.actors[enemy.id], false);
+  assert.equal(local.renderActors[enemy.id].alive, false);
+  track();
+  client.apply({
+    ...packet,
+    time: packet.time + 0.1,
+    actors: packet.actors.map((a) => (a.id === enemy.id ? { ...a, x: 2 } : a)),
+  });
+  client.renderActors(performance.now());
+  assert.equal(local.renderActors[enemy.id].x, 2);
+  assert.equal(local.renderActors[enemy.id].hidden, undefined);
+  track();
+  assert.equal(
+    sounds.length,
+    0,
+    "reappearance must not emit phantom footsteps",
+  );
+  local.renderActors[enemy.id].moving = true;
+  local.renderActors[enemy.id].x += 2.1;
+  track();
+  assert.equal(sounds.length, 1, "footsteps still work after reappearance");
+});
+
 function predictionFixture() {
   const room = setup();
   const actor = { ...room.host.actor };
@@ -62,6 +217,70 @@ function predictionFixture() {
   arena.bodies = [];
   return { ...room, actor, prediction, input, view, arena };
 }
+
+test("jitter validates options and preserves snapshot and input order", async () => {
+  for (const jitterMs of [-1, NaN, Infinity, 10001])
+    assert.throws(() => createMultiplayerServer({ jitterMs }), /jitterMs/);
+  const app = createMultiplayerServer({ lagMs: 40, jitterMs: 40 });
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const controller = new AbortController();
+  try {
+    const client = app.service.join({}, true);
+    app.service.start(client);
+    const headers = {
+      Authorization: `Bearer ${client.token}`,
+      "Content-Type": "application/json",
+    };
+    const response = await fetch(base + "/api/events", {
+      headers,
+      signal: controller.signal,
+    });
+    const reader = response.body.getReader();
+    const times = [];
+    const decoder = new TextDecoder();
+    let buffer = "";
+    app.stallSnapshots(client, 100);
+    while (times.length < 6) {
+      const result = await reader.read();
+      assert.equal(result.done, false);
+      buffer += decoder.decode(result.value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        times.push(JSON.parse(buffer.slice(0, newline)).time);
+        buffer = buffer.slice(newline + 1);
+      }
+    }
+    assert.deepEqual(
+      times,
+      [...times].sort((a, b) => a - b),
+    );
+    // Separate requests are issued in arrival order, while their simulated delays overlap.
+    const applied = [];
+    const input = app.service.input.bind(app.service);
+    app.service.input = (c, data) => {
+      applied.push(data.seq);
+      return input(c, data);
+    };
+    const requests = [];
+    for (let seq = 0; seq < 6; seq++) {
+      requests.push(
+        fetch(base + "/api/input", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ seq }),
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    for (const response of await Promise.all(requests))
+      assert.equal(response.status, 200);
+    assert.deepEqual(applied, [0, 1, 2, 3, 4, 5]);
+  } finally {
+    controller.abort();
+    app.close();
+  }
+});
 
 function rewindFixture() {
   const fixture = setup();

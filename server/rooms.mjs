@@ -3,6 +3,38 @@ import { randomBytes } from "node:crypto";
 import { OfflineSimulation } from "../src/game.js";
 import { PlayerController } from "../src/player.js";
 import { HitRewind, trustedShotTime } from "./hit-rewind.mjs";
+import { MAX_HEARING } from "../src/audio.js";
+import { direction } from "../src/math.js";
+// Six rays per enemy at most (30 for the current five-enemy roster).
+export const INTEREST_RAYS_PER_ENEMY = 6;
+const RECENT_THREAT_SECONDS = 1;
+function perceivable(arena, eye, target) {
+  const dx = target.x - eye.x,
+    dz = target.z - eye.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const origin = [eye.x, eye.y + eye.eye, eye.z];
+  // Widen the sampled silhouette slightly so a shoulder peeking a corner arrives early.
+  for (const height of [target.eye, target.crouched ? 0.5 : 0.9])
+    for (const side of [0, -0.4, 0.4]) {
+      const v = [
+        dx + (dz / length) * side,
+        target.y + height - origin[1],
+        dz - (dx / length) * side,
+      ];
+      const distance = Math.hypot(...v);
+      if (
+        !distance ||
+        arena.ray(
+          origin,
+          v.map((n) => n / distance),
+          distance,
+        ) >=
+          distance - 0.1
+      )
+        return true;
+    }
+  return false;
+}
 import {
   SIDEARM,
   CLASS_IDS,
@@ -216,6 +248,54 @@ export class RoomService {
         { mode: data.mode, map: data.map, humanControllers: controllers },
       );
       room = { code, game, clients: new Map(), host: null, controllers };
+      room.interest = new Map();
+      room.threats = new Map();
+      room.effectOwners = new WeakMap();
+      const reveal = (target, attacker) => {
+        room.interest.delete(target.id);
+        room.threats.set(
+          `${target.id}:${attacker.id}`,
+          game.time + RECENT_THREAT_SECONDS,
+        );
+      };
+      const damage = game.damage.apply.bind(game.damage);
+      game.damage.apply = (target, amount, attacker, ...args) => {
+        const result = damage(target, amount, attacker, ...args);
+        if (result) reveal(target, attacker);
+        return result;
+      };
+      const fire = game.weapons.fire.bind(game.weapons);
+      game.weapons.fire = (
+        attacker,
+        yaw = attacker.yaw,
+        pitch = attacker.pitch,
+        ...args
+      ) => {
+        const result = fire(attacker, yaw, pitch, ...args);
+        if (result) {
+          const effects = game.effects;
+          room.effectOwners.set(
+            effects.items[(effects.next - 1) % effects.items.length],
+            attacker.id,
+          );
+          const d = direction(yaw, pitch);
+          for (const { actor: target } of room.clients.values()) {
+            if (target.team === attacker.team) continue;
+            const v = [
+              target.x - attacker.x,
+              target.y + target.eye - attacker.y - attacker.eye,
+              target.z - attacker.z,
+            ];
+            const along = v.reduce((sum, n, i) => sum + n * d[i], 0);
+            if (
+              along > 0 &&
+              Math.hypot(...v.map((n, i) => n - along * d[i])) < 3
+            )
+              reveal(target, attacker);
+          }
+        }
+        return result;
+      };
       room.hitRewind = new HitRewind();
       game.rewindHitPose = (target, shooter, time) =>
         room.hitRewind.pose(game, target, shooter, time);
@@ -286,6 +366,8 @@ export class RoomService {
       throw new Error("The match is already playing.");
     client.lastActivity = this.now();
     room.game.start("normal");
+    room.interest.clear();
+    room.threats.clear();
     for (const c of room.clients.values()) {
       c.input.clear();
       c.sentSnapshotTimes.length = 0;
@@ -363,6 +445,7 @@ export class RoomService {
       if (!c.stream && this.now() - c.created > 10000) this.leave(c);
     }
     for (const room of this.rooms.values()) {
+      room.interest.clear();
       room.game.update(dt);
       room.hitRewind.record(room.game);
     }
@@ -370,6 +453,22 @@ export class RoomService {
   snapshot(client) {
     const { room, actor } = client,
       g = room.game;
+    let visible = room.interest.get(actor.id);
+    if (!visible) {
+      visible = new Set(
+        g.actors
+          .filter(
+            (a) =>
+              a.team === actor.team ||
+              Math.hypot(a.x - actor.x, a.y - actor.y, a.z - actor.z) <=
+                MAX_HEARING ||
+              (room.threats.get(`${actor.id}:${a.id}`) || -Infinity) > g.time ||
+              perceivable(g.arena, actor, a),
+          )
+          .map((a) => a.id),
+      );
+      room.interest.set(actor.id, visible);
+    }
     return {
       code: room.code,
       mode: g.mode,
@@ -394,10 +493,27 @@ export class RoomService {
       },
       // Keep AI paths and targets out of the transport. These are presentation fields only.
       actors: g.actors.map(({ brain, ...a }) => {
+        if (!visible.has(a.id)) {
+          const { id, name, team, classId, kills, deaths, alive } = a;
+          return {
+            id,
+            name,
+            team,
+            classId,
+            kills,
+            deaths,
+            alive,
+            hidden: true,
+          };
+        }
         if (a.id !== actor.id) for (const key of PRIVATE_FIELDS) delete a[key];
         return a;
       }),
-      effects: g.effects.items.filter((e) => e.life > 0),
+      // A remote tracer's muzzle is also a position leak. Ownership follows the
+      // bounded effect pool, even if the shooter has since moved away.
+      effects: g.effects.items.filter(
+        (e) => e.life > 0 && visible.has(room.effectOwners.get(e)),
+      ),
       events: g.events.filter((e) => e.time > 0),
     };
   }

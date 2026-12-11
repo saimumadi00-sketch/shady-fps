@@ -145,19 +145,25 @@ export class NetworkClient {
     // restarted fire cooldown marks a new shot, which plays at the shooter's position.
     for (const a of packet.actors) {
       const was = g.actors[a.id];
+      if (a.hidden) {
+        // Replace rather than merge: discard every stale position/pose field.
+        g.actors[a.id] = { ...a, alive: false, moving: false };
+        continue;
+      }
       if (
         this.ready &&
         a.id !== packet.playerId &&
         a.alive &&
         a.flash > 0 &&
-        a.cooldown > (was.cooldown || 0) + 1e-6
+        a.cooldown > (was?.cooldown || 0) + 1e-6
       )
         g.audio.play("shot", 0.75, a.weapon, {
           x: a.x,
           y: a.y + (a.eye || 1.58),
           z: a.z,
         });
-      Object.assign(was, a);
+      if (!was || was.hidden) g.actors[a.id] = { ...a };
+      else Object.assign(was, a);
     }
     g.player = g.actors[packet.playerId];
     const me = g.player;
