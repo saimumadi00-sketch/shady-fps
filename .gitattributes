@@ -1,0 +1,4 @@
+# LF everywhere: builds copy sources into dist, and a CRLF bundle breaks the network line splitter.
+* text=auto eol=lf
+# Built bundles must match their .gz/.br copies byte for byte.
+dist/** -text
