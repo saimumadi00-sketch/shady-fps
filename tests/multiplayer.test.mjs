@@ -152,9 +152,16 @@ test("hidden actors lose stale client poses and reappear without interpolation s
     footsteps.update(local.renderActors, local.player.id, (...args) =>
       sounds.push(args),
     );
+  // Walking beside the listener: within earshot, so the server sends it.
+  Object.assign(friend.actor, {
+    x: host.actor.x + 1,
+    y: host.actor.y,
+    z: host.actor.z,
+    moving: true,
+  });
   const packet = service.snapshot(host);
   const enemy = packet.actors[friend.actor.id];
-  Object.assign(enemy, { x: 1, y: 0, z: 0 });
+  const me = packet.actors[host.actor.id];
   client.apply(packet);
   const hidden = {
     ...packet,
@@ -183,10 +190,12 @@ test("hidden actors lose stale client poses and reappear without interpolation s
   client.apply({
     ...packet,
     time: packet.time + 0.1,
-    actors: packet.actors.map((a) => (a.id === enemy.id ? { ...a, x: 2 } : a)),
+    actors: packet.actors.map((a) =>
+      a.id === enemy.id ? { ...a, x: me.x + 2 } : a,
+    ),
   });
   client.renderActors(performance.now());
-  assert.equal(local.renderActors[enemy.id].x, 2);
+  assert.equal(local.renderActors[enemy.id].x, me.x + 2);
   assert.equal(local.renderActors[enemy.id].hidden, undefined);
   track();
   assert.equal(
@@ -697,6 +706,8 @@ test("network controls reject malformed values, duplicate edges and client comba
 });
 test("both clients receive server movement, stale controls stop and classes cannot equip forbidden guns", () => {
   const { service, host, friend, advance } = setup();
+  // Within earshot of the walking host, so the friend's snapshots carry its position.
+  Object.assign(friend.actor, { x: host.actor.x + 3, z: host.actor.z });
   const before = host.actor.x;
   service.input(host, { seq: 1, keys: ["KeyW"], actions: ["Digit5"] });
   advance(12);
@@ -918,7 +929,7 @@ test("two real network clients stream the same match and pausing sends neutral i
     await a.client.join({ mode: "conquest", team: 0, name: "Cyan" }, true);
     await until(() => a.client.ready);
     await b.client.join(
-      { code: a.client.code, team: 1, name: "Ember", classId: "recon" },
+      { code: a.client.code, team: 0, name: "Ember", classId: "recon" },
       false,
     );
     await until(() => b.client.ready);
@@ -932,14 +943,16 @@ test("two real network clients stream the same match and pausing sends neutral i
       a.client.send();
       b.client.send();
     }, 1000 / 30);
-    assert.equal(b.game.player.id, 5);
+    // Teammates are always in snapshots; an enemy across the map would be hidden from a.
+    const id = b.game.player.id;
+    assert.notEqual(id, a.game.player.id);
     assert.equal(b.game.player.weapon, 3);
     const before = b.game.player.x;
     b.input.keys.add("KeyW");
     await until(() => Math.abs(b.game.player.x - before) > 0.3);
     b.input.keys.clear();
-    await until(() => Math.abs(a.game.actors[5].x - b.game.player.x) < 0.1);
-    await until(() => room.game.actors[5].cooldown === 0);
+    await until(() => Math.abs(a.game.actors[id].x - b.game.player.x) < 0.1);
+    await until(() => room.game.actors[id].cooldown === 0);
     b.input.actions.add("fire");
     b.input.fire = true;
     await until(() => b.game.player.ammo[3].mag === WEAPONS[3].magazine - 1);
@@ -949,9 +962,9 @@ test("two real network clients stream the same match and pausing sends neutral i
     b.input.keys.add("KeyW");
     const remaining = b.game.match.remaining;
     await sleep(150);
-    const stopped = room.game.actors[5].x;
+    const stopped = room.game.actors[id].x;
     await sleep(150);
-    assert.equal(room.game.actors[5].x, stopped);
+    assert.equal(room.game.actors[id].x, stopped);
     assert.ok(b.game.match.remaining < remaining - 0.1);
     assert.equal(room.game.match.state, "playing");
     room.game.match.scores = [5, 0];
@@ -1136,6 +1149,8 @@ test("absolute client view angles are validated and tied to the current life", (
 // Other players' snapshots omit private ammo and internal movement state.
 test("snapshots hide other players' private state", () => {
   const { service, host, friend } = setup();
+  // A walking enemy within earshot is sent, minus private state.
+  Object.assign(friend.actor, { x: host.actor.x + 2, z: host.actor.z, moving: true });
   const snap = service.snapshot(host);
   const self = snap.actors[host.actor.id],
     other = snap.actors[friend.actor.id];
@@ -1145,7 +1160,32 @@ test("snapshots hide other players' private state", () => {
   assert.equal(typeof other.x, "number");
   assert.ok(Array.isArray(host.actor.ammo));
 });
-// Recoil applied by the server accumulates across ticks even though the client keeps sending
+test("enemies behind walls are sent only within earshot of their movement or gunfire", () => {
+  const { service, host, friend } = setup();
+  host.room.game.arena.ray = () => 0; // Every sight line is blocked.
+  const sent = (state) => {
+    Object.assign(friend.actor, {
+      x: host.actor.x,
+      y: host.actor.y,
+      z: host.actor.z,
+      moving: false,
+      sprinting: false,
+      crouched: false,
+      aim: false,
+      flash: 0,
+      ...state,
+    });
+    friend.actor.z += state.distance;
+    host.room.interest.clear();
+    return !service.snapshot(host).actors[friend.actor.id].hidden;
+  };
+  assert.equal(sent({ distance: 5 }), false, "standing still is silent");
+  assert.equal(sent({ distance: 15, moving: true }), true, "walking carries 20 m");
+  assert.equal(sent({ distance: 25, moving: true }), false);
+  assert.equal(sent({ distance: 25, moving: true, sprinting: true }), true);
+  assert.equal(sent({ distance: 15, moving: true, crouched: true }), false);
+  assert.equal(sent({ distance: 60, flash: 0.05 }), true, "gunfire carries");
+});// Recoil applied by the server accumulates across ticks even though the client keeps sending
 // the same raw view, and it resets with each new life.
 test("server recoil accumulates on top of held client aim and resets on respawn", () => {
   const { service, host, advance } = setup();

@@ -59,6 +59,14 @@ try {
   assert.equal(await host.locator("#objectives > div").count(), 3);
   const room = app.service.rooms.get(code),
     g = room.game;
+  // This flow follows two enemies across the map, so everyone stays in snapshots here.
+  // Hiding out-of-sight enemies is covered by unit tests; test:lag sees a remote player move.
+  room.interest = {
+    get: () => ({ has: () => true }),
+    set() {},
+    clear() {},
+    delete() {},
+  };
   g.bots.update = () => {};
   for (const a of g.actors)
     if (!room.controllers.has(a.id)) {

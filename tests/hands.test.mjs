@@ -31,13 +31,14 @@ for (const [label, kind, solve] of CASES)
     let start = performance.now();
     const { sdf, firing, support, magHold, shapes } = solve();
     let ms = performance.now() - start;
-    // Parallel test files share the CPU: a slow solver is slow twice, a busy moment is not.
-    if (ms >= 400) {
+    // Idle solves take 150-350 ms; parallel test files share the CPU, so allow about twice the
+    // slowest and retry once: a slow solver is slow twice, a busy moment is not.
+    if (ms >= 800) {
       start = performance.now();
       solve();
       ms = Math.min(ms, performance.now() - start);
     }
-    assert.ok(ms < 400, `poses solve fast enough (${Math.round(ms)} ms)`);
+    assert.ok(ms < 800, `poses solve fast enough (${Math.round(ms)} ms)`);
     // Firing hand: middle, ring and little fingertips rest on the grip.
     for (const { finger, pts } of firing.fingers.slice(1)) {
       const gap = sdf(pts[3]) / finger.r;

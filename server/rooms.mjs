@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { OfflineSimulation } from "../src/game.js";
 import { PlayerController } from "../src/player.js";
 import { HitRewind, trustedShotTime } from "./hit-rewind.mjs";
-import { MAX_HEARING } from "../src/audio.js";
+import { MAX_HEARING, stepRange } from "../src/audio.js";
 import { direction } from "../src/math.js";
 // Six rays per enemy at most (30 for the current five-enemy roster).
 export const INTEREST_RAYS_PER_ENEMY = 6;
@@ -460,8 +460,9 @@ export class RoomService {
           .filter(
             (a) =>
               a.team === actor.team ||
+              // Heard: footsteps carry by movement (stepRange); gunshots up to MAX_HEARING.
               Math.hypot(a.x - actor.x, a.y - actor.y, a.z - actor.z) <=
-                MAX_HEARING ||
+                (a.flash > 0 ? MAX_HEARING : stepRange(a)) ||
               (room.threats.get(`${actor.id}:${a.id}`) || -Infinity) > g.time ||
               perceivable(g.arena, actor, a),
           )

@@ -7,6 +7,7 @@ import {
   reverbSend,
   FootstepTracker,
   STRIDE,
+  STEP_RANGE,
   SAMPLE_FILES,
   sampleFor,
 } from "../src/audio.js";
@@ -53,6 +54,23 @@ test("footsteps follow stride length for walking, sprinting and crouching", () =
   );
 });
 
+test("remote footsteps carry only as far as the movement's step range", () => {
+  const heard = (extra, distance) => {
+    const tracker = new FootstepTracker(),
+      me = walker(0, { moving: false, z: -distance }),
+      them = walker(1, extra),
+      cues = [];
+    for (let i = 0; i <= 20; i++) {
+      them.x = i * 0.25;
+      tracker.update([me, them], 0, (kind) => cues.push(kind));
+    }
+    return cues.length > 0;
+  };
+  assert.equal(heard({}, STEP_RANGE.walk - 1), true);
+  assert.equal(heard({}, STEP_RANGE.walk + 2), false);
+  assert.equal(heard({ sprinting: true }, STEP_RANGE.walk + 2), true);
+  assert.equal(heard({ crouched: true }, STEP_RANGE.quiet + 2), false);
+});
 test("sprint steps are loudest, crouch and aim steps are quieter", () => {
   const loud = walk(walker(1, { sprinting: true }), 3)[0].volume,
     normal = walk(walker(1), 3)[0].volume,

@@ -141,7 +141,11 @@ The HUD carries a heading tape above the hint line (north is the map's -Z; Conqu
 
 `MULTIPLAYER_LAG_MS=150 npm run multiplayer` adds a simulated round trip, split evenly between input and snapshots, to try play under latency.
 
-Limits: every client receives all actor positions. Room codes are invitations, not passwords. Rooms vanish when empty or when the server restarts.
+**Hidden enemies.** A snapshot carries an enemy's position only while the client could perceive it: in line of sight, within earshot of its movement (sprinting 30 m, walking 20 m, crouching or aiming 8 m, standing still not at all; `STEP_RANGE` in `src/audio.js`), firing within 90 m, or having just shot at the client. Otherwise it sends only scoreboard fields, which limits what a modified client can reveal through walls. Footsteps stop at the same distances offline.
+
+`MULTIPLAYER_JITTER_MS` adds random extra delay on top of `MULTIPLAYER_LAG_MS`.
+
+Limits: Room codes are invitations, not passwords. Rooms vanish when empty or when the server restarts.
 
 ## Development
 

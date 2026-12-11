@@ -585,6 +585,18 @@ export class AudioManager {
 // Stride lengths in metres; sprinting covers more ground per step, crouching less.
 export const STRIDE = Object.freeze({ walk: 2.0, sprint: 2.7, crouch: 1.5 });
 
+// How far an actor's movement carries. Online snapshots hide enemies beyond it (server/rooms.mjs),
+// so remote steps stop at the same distance offline and online.
+export const STEP_RANGE = Object.freeze({ sprint: 30, walk: 20, quiet: 8 });
+export function stepRange(a) {
+  if (!a.alive || !(a.moving || a.y > 0.05)) return 0;
+  return a.sprinting
+    ? STEP_RANGE.sprint
+    : a.crouched || a.aim
+      ? STEP_RANGE.quiet
+      : STEP_RANGE.walk;
+}
+
 // Turns actor movement into footstep and landing cues. It reads positions only, so it works
 // for the offline simulation and for interpolated remote players alike.
 export class FootstepTracker {
@@ -593,6 +605,12 @@ export class FootstepTracker {
   }
   // `emit(kind, volume, source|null)` receives each cue; the local player's cues have no source.
   update(actors, localId, emit) {
+    const me = actors.find((a) => a.id === localId);
+    const heard = (a, floor = 0) =>
+      a.id === localId ||
+      !me ||
+      Math.hypot(a.x - me.x, a.y - me.y, a.z - me.z) <=
+        Math.max(stepRange(a), floor);
     for (const a of actors) {
       let s = this.state.get(a.id);
       if (!s || !a.alive) {
@@ -619,7 +637,7 @@ export class FootstepTracker {
         continue;
       }
       if (s.airborne && !airborne) {
-        emit("land", local ? 0.35 : 0.8, source);
+        if (heard(a, STEP_RANGE.walk)) emit("land", local ? 0.35 : 0.8, source);
         s.travelled = 0;
       }
       s.airborne = airborne;
@@ -634,7 +652,7 @@ export class FootstepTracker {
       s.travelled -= stride;
       // Sprinting is loud, careful movement quiet: crouching or aiming muffles steps.
       const loudness = a.sprinting ? 1 : a.crouched ? 0.3 : a.aim ? 0.5 : 0.7;
-      emit("step", loudness * (local ? 0.45 : 1), source);
+      if (heard(a)) emit("step", loudness * (local ? 0.45 : 1), source);
     }
   }
   clear() {
