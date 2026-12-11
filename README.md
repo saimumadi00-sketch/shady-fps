@@ -133,9 +133,15 @@ The HUD carries a heading tape above the hint line (north is the map's -Z; Conqu
 
 `PORT` changes the port; `HOST=127.0.0.1` restricts to this computer; `IDLE_TIMEOUT_MS` changes the 5-minute inactivity kick. `main.py` and `npm run preview` are static servers and cannot host multiplayer. For friends outside your network, run the same server on a reachable machine with HTTPS via a reverse proxy, with response buffering disabled for `/api/events` (`proxy_buffering off` in nginx). Static hosts such as GitHub Pages cannot run matches.
 
-**How it works.** The server runs the same simulation as offline play at 60 Hz and streams snapshots at 20 Hz. Clients send input 30 times per second (the server rejects more than 60 requests per second). The server owns movement, shooting, ammo, damage, respawns and scoring. The client owns only its **view angles**: mouse movement turns the camera immediately and the client sends absolute yaw/pitch tagged with its current life, so a late packet can never override the facing assigned at respawn. Recoil and the shot sound are predicted locally. Remote players interpolate through a 100 ms buffer. Snapshots omit other players' ammo and internal movement state.
+**How it works.** The server runs the same simulation as offline play at 60 Hz and streams snapshots at 20 Hz. Clients send input 30 times per second (the server rejects more than 60 requests per second). The server owns movement, shooting, ammo, damage, respawns and scoring. The client owns its **view angles**: mouse movement turns the camera immediately and the client sends absolute yaw/pitch tagged with its current life, so a late packet can never override the facing assigned at respawn. Recoil and the shot sound are predicted locally. Remote players interpolate through a 100 ms buffer. Snapshots omit other players' ammo and internal movement state.
 
-Limits: no client-side movement prediction or lag compensation, so LAN play is the intended use. Every client receives all actor positions. Room codes are invitations, not passwords. Rooms vanish when empty or when the server restarts.
+**Movement prediction.** The client runs the same movement code as the server on numbered 60 Hz commands, so your own movement responds immediately. The server applies one command per tick, which caps speed whatever a client sends, and echoes the last one it applied. On each snapshot the client resets to the server's position, replays the commands the server has not applied yet and smooths small differences; it snaps after 3 m, a respawn or a death.
+
+**Hit rewind.** Each shot carries the time of the remote poses the shooter was looking at. The server keeps a short pose history and tests the shot against other players where they were then, never moving the live players. A claim must fall between the first and newest snapshot the server sent that client, and reaches back at most 350 ms (`MAX_HIT_REWIND_MS` in `server/hit-rewind.mjs`), which fully covers round trips up to about 225 ms. The trade-off: a player who just stepped behind cover can still take a hit from someone with a slow connection.
+
+`MULTIPLAYER_LAG_MS=150 npm run multiplayer` adds a simulated round trip, split evenly between input and snapshots, to try play under latency.
+
+Limits: every client receives all actor positions. Room codes are invitations, not passwords. Rooms vanish when empty or when the server restarts.
 
 ## Development
 
@@ -155,6 +161,7 @@ Browser suites run against the preview server (install once with `npx playwright
 npm run test:browser            # desktop/mobile flows, tactical movement, mouse fallback, weapons, customization, reload
 npm run test:conquest
 npm run test:multiplayer        # starts its own server; two clients plus touch TDM
+npm run test:lag                # two clients at 150 ms round trip: prediction and hit rewind
 ```
 
 Screenshots and result JSON are written to `artifacts/`, which is not committed. After source changes, run `npm run build` and commit `dist/` so the no-install play path stays current.
