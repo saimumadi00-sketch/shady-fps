@@ -5,6 +5,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { networkInterfaces } from "node:os";
 import { RoomService } from "./rooms.mjs";
+import { recordSentSnapshot } from "./hit-rewind.mjs";
 const TYPES = {
   ".html": "text/html",
   ".js": "text/javascript",
@@ -20,8 +21,40 @@ export function createMultiplayerServer({
   root = resolve("dist"),
   realtime = true,
   service = new RoomService(),
+  lagMs = Number(process.env.MULTIPLAYER_LAG_MS || 0),
 } = {}) {
+  if (!Number.isFinite(lagMs) || lagMs < 0 || lagMs > 10000)
+    throw new Error("lagMs must be between 0 and 10000.");
   root = resolve(root);
+  const pending = new Map();
+  const delay = (callback, cancel = () => {}) => {
+    if (!lagMs) return callback();
+    const timer = setTimeout(() => {
+      pending.delete(timer);
+      callback();
+    }, lagMs / 2);
+    pending.set(timer, cancel);
+  };
+  const writeSnapshot = (client) => {
+    const stream = client.stream;
+    const epoch = client.snapshotEpoch;
+    const snapshot = service.snapshot(client);
+    const line = JSON.stringify(snapshot) + "\n";
+    // Recorded when the server sends, as in production, so simulated lag widens the claim gap.
+    recordSentSnapshot(client, snapshot.time);
+    delay(() => {
+      if (
+        client.snapshotEpoch !== epoch ||
+        client.stream !== stream ||
+        stream.destroyed ||
+        stream.writableEnded
+      )
+        return;
+      if (stream.writableLength > 128 * 1024) return stream.destroy();
+      if (stream.writableNeedDrain) return;
+      stream.write(line);
+    });
+  };
   const json = (res, status, data) => {
     res.writeHead(status, {
       "Content-Type": "application/json",
@@ -61,7 +94,7 @@ export function createMultiplayerServer({
           res.flushHeaders();
           req.socket.setNoDelay(true);
           client.stream = res;
-          res.write(JSON.stringify(service.snapshot(client)) + "\n");
+          writeSnapshot(client);
           res.on("close", () => service.leave(client));
           return;
         }
@@ -98,8 +131,17 @@ export function createMultiplayerServer({
         }
         if (!client)
           return json(res, 401, { error: "Session expired. Rejoin the room." });
-        if (url.pathname === "/api/input") service.input(client, data);
-        else if (url.pathname === "/api/start") service.start(client);
+        if (url.pathname === "/api/input") {
+          const epoch = client.snapshotEpoch;
+          if (lagMs) await new Promise((resolve) => delay(resolve, resolve));
+          if (!service.sessions.has(client.token))
+            return json(res, 401, {
+              error: "Session expired. Rejoin the room.",
+            });
+          if (client.snapshotEpoch !== epoch)
+            return json(res, 200, { ok: true });
+          service.input(client, data);
+        } else if (url.pathname === "/api/start") service.start(client);
         else if (url.pathname === "/api/leave") service.leave(client);
         else return json(res, 404, { error: "Unknown command." });
         return json(res, 200, { ok: true });
@@ -160,21 +202,25 @@ export function createMultiplayerServer({
               stream.destroy();
               continue;
             }
-            if (!stream.writableNeedDrain)
-              stream.write(JSON.stringify(service.snapshot(client)) + "\n");
+            if (!stream.writableNeedDrain) writeSnapshot(client);
           }
       }, 1000 / 60)
     : null;
-  server.on("close", () => {
+  const stop = () => {
     clearInterval(timer);
+    for (const [timer, cancel] of pending) {
+      clearTimeout(timer);
+      cancel();
+    }
+    pending.clear();
     for (const c of service.sessions.values()) service.leave(c);
-  });
+  };
+  server.on("close", stop);
   return {
     server,
     service,
     close: () => {
-      clearInterval(timer);
-      for (const c of service.sessions.values()) service.leave(c);
+      stop();
       server.close();
       server.closeAllConnections();
     },

@@ -1,6 +1,28 @@
 // Simulation seconds, matching snapshot.time. Keep one extra tick around the limit.
-export const MAX_HIT_REWIND_MS = 200;
-export const HIT_HISTORY_LIMIT = 14;
+// A shot's claim trails the server by about RTT + 100 ms interpolation + ~25 ms of send and
+// tick wait, so 350 ms fully compensates round trips up to ~225 ms.
+export const MAX_HIT_REWIND_MS = 350;
+export const HIT_HISTORY_LIMIT = 23;
+export const SENT_SNAPSHOT_LIMIT = 12;
+
+// Only the transport records writes; constructing a snapshot grants no rewind rights.
+export function recordSentSnapshot(client, time) {
+  const times = client.sentSnapshotTimes;
+  if (time < times.at(-1)) times.length = 0;
+  if (time === times.at(-1)) return;
+  times.push(time);
+  // Keep the stream's first time: a client cannot have seen anything before it.
+  if (times.length > SENT_SNAPSHOT_LIMIT) times.splice(1, 1);
+}
+
+// The claim must lie within what this client was sent; MAX_HIT_REWIND_MS bounds how far back.
+// No tighter lower bound: the round trip, which the server does not measure, sits inside it.
+export function trustedShotTime(client, time) {
+  const times = client.sentSnapshotTimes;
+  return Number.isFinite(time) && time >= times[0] && time <= times.at(-1)
+    ? time
+    : undefined;
+}
 
 const poseOf = (a, time) => ({
   time,

@@ -11,6 +11,8 @@ import {
   HitRewind,
   HIT_HISTORY_LIMIT,
   MAX_HIT_REWIND_MS,
+  recordSentSnapshot,
+  SENT_SNAPSHOT_LIMIT,
 } from "../server/hit-rewind.mjs";
 import {
   MovementPrediction,
@@ -89,12 +91,13 @@ function rewindFixture() {
   game.random = () => 0;
   game.arena.ray = () => 100;
   host.room.hitRewind.history.clear();
-  // Target crosses the ray at 100 ms and 500 ms in the past, but not at 200 ms.
+  // Target crosses the ray at 100 ms and 500 ms in the past, but not at the 350 ms clamp.
   for (let tick = 0; tick <= 60; tick++) {
     game.time = tick / 60;
     friend.actor.z = tick <= 54 ? (54 - tick) / 10 : (tick - 54) / 10;
     if (tick === 30) friend.actor.z = 0;
     host.room.hitRewind.record(game);
+    if (tick % 3 === 0) recordSentSnapshot(host, game.time);
   }
   return { ...fixture, game };
 }
@@ -120,16 +123,70 @@ test("a numbered shot hits the target viewed 100 ms ago and preserves current po
   assert.equal(service.snapshot(host).inputAck, 0);
 });
 
-test("a 500 ms claim clamps to 200 ms and misses the old target position", () => {
+test("shot claims outside the client's sent snapshot window use current collision", () => {
+  for (const numbered of [false, true]) {
+    for (const times of [[0.95], [0.8, 0.85]]) {
+      const { service, host, friend, advance, game } = rewindFixture();
+      // At .9 the target crosses our ray, but this client either joined after
+      // that snapshot or has only been sent snapshots earlier than the claim.
+      const claim = 0.9;
+      assert.ok(
+        host.room.hitRewind.pose(game, friend.actor, host.actor, claim).z <
+          1e-9,
+      );
+      host.sentSnapshotTimes.length = 0;
+      for (const time of times) recordSentSnapshot(host, time);
+      // Snapshot inspection does not count as sending a snapshot.
+      service.snapshot(host);
+      const frame = {
+        seq: 0,
+        fire: true,
+        shotTime: claim,
+        view: { yaw: host.actor.yaw, pitch: 0, spawnId: host.actor.spawnId },
+      };
+      service.input(host, numbered ? { seq: 0, frames: [frame] } : frame);
+      const accepted = numbered ? host.input.frames[0] : host.input;
+      assert.equal(accepted.shotTime, undefined);
+      advance(1);
+      assert.equal(friend.actor.hp, 100);
+    }
+  }
+});
+
+test("claims a round trip plus interpolation old are trusted; the stream's first time stays the floor", () => {
+  const { service, host } = rewindFixture();
+  // Latest sent is 1.0; at ~150 ms RTT a real client claims about .75.
+  service.input(host, { seq: 0, shotTime: 0.75 });
+  assert.equal(host.input.shotTime, 0.75);
+  // Only 12 times are kept, but the first sent (0) still bounds the claim from below.
+  assert.equal(host.sentSnapshotTimes[0], 0);
+  service.input(host, { seq: 1, shotTime: -0.01 });
+  assert.equal(host.input.shotTime, undefined);
+});
+
+test("sent snapshot history is bounded, per-client, and cleared at match restart", () => {
+  const { service, host, friend } = setup();
+  for (let i = 0; i < 100; i++) recordSentSnapshot(host, i / 20);
+  assert.equal(host.sentSnapshotTimes.length, SENT_SNAPSHOT_LIMIT);
+  assert.deepEqual(friend.sentSnapshotTimes, []);
+  service.input(friend, { seq: 0, shotTime: 4.9 });
+  assert.equal(friend.input.shotTime, undefined);
+  host.room.game.match.state = "ended";
+  service.start(host);
+  assert.deepEqual(host.sentSnapshotTimes, []);
+});
+
+test("a 500 ms claim clamps to 350 ms and misses the old target position", () => {
   const { host, friend, game } = rewindFixture();
-  assert.equal(MAX_HIT_REWIND_MS, 200);
+  assert.equal(MAX_HIT_REWIND_MS, 350);
   const clamped = host.room.hitRewind.pose(
     game,
     friend.actor,
     host.actor,
     game.time - 0.5,
   );
-  assert.ok(Math.abs(clamped.z - 0.6) < 1e-9);
+  // 350 ms before t=1 is tick 39, where the target is 1.5 m off the ray.
+  assert.ok(Math.abs(clamped.z - 1.5) < 1e-9);
   game.weapons.fire(host.actor, host.actor.yaw, 0, 1, game.time - 0.5);
   assert.equal(friend.actor.hp, 100);
 });
@@ -561,6 +618,49 @@ test("HTTP create/join, authenticated streaming, start permissions and static fi
     );
   } finally {
     abort?.abort();
+    app.close();
+  }
+});
+
+test("simulated lag delays input handling and actual snapshot writes by half the RTT", async () => {
+  const app = createMultiplayerServer({ lagMs: 150, realtime: false });
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const client = app.service.join({}, true);
+  const arrivals = new Map();
+  app.server.on("request", (req) => arrivals.set(req.url, performance.now()));
+  const input = app.service.input.bind(app.service);
+  let handledAfter;
+  app.service.input = (...args) => {
+    handledAfter = performance.now() - arrivals.get("/api/input");
+    return input(...args);
+  };
+  const abort = new AbortController();
+  try {
+    const response = await fetch(base + "/api/events", {
+      headers: { Authorization: "Bearer " + client.token },
+      signal: abort.signal,
+    });
+    const { value } = await response.body.getReader().read();
+    assert.ok(performance.now() - arrivals.get("/api/events") >= 60);
+    const snapshot = JSON.parse(new TextDecoder().decode(value).trim());
+    assert.deepEqual(client.sentSnapshotTimes, [snapshot.time]);
+    const result = await fetch(base + "/api/input", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + client.token,
+      },
+      body: JSON.stringify({ seq: 0, shotTime: snapshot.time }),
+    });
+    assert.equal(result.status, 200);
+    assert.ok(
+      handledAfter >= 60,
+      `input handled after only ${handledAfter} ms`,
+    );
+    assert.equal(client.input.shotTime, snapshot.time);
+  } finally {
+    abort.abort();
     app.close();
   }
 });

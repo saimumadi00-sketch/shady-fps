@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { OfflineSimulation } from "../src/game.js";
 import { PlayerController } from "../src/player.js";
-import { HitRewind } from "./hit-rewind.mjs";
+import { HitRewind, trustedShotTime } from "./hit-rewind.mjs";
 import {
   SIDEARM,
   CLASS_IDS,
@@ -254,6 +254,8 @@ export class RoomService {
       lastActivity: this.now(),
       created: this.now(),
       stream: null,
+      sentSnapshotTimes: [],
+      snapshotEpoch: 0,
       rateAt: this.now(),
       requests: 0,
     };
@@ -286,6 +288,8 @@ export class RoomService {
     room.game.start("normal");
     for (const c of room.clients.values()) {
       c.input.clear();
+      c.sentSnapshotTimes.length = 0;
+      c.snapshotEpoch++;
       c.actor.classId = c.classId;
       c.actor.primary = c.primary;
       c.actor.weapon = c.weapon;
@@ -302,7 +306,23 @@ export class RoomService {
     }
     if (++client.requests > INPUT_LIMIT_PER_SECOND)
       throw new Error("Too many input requests.");
-    if (client.input.accept(data)) {
+    const sent = client;
+    const trusted = {
+      ...data,
+      shotTime: trustedShotTime(sent, data.shotTime),
+      ...(Array.isArray(data.frames)
+        ? {
+            frames: data.frames.slice(0, 15).map(
+              (frame) =>
+                frame && {
+                  ...frame,
+                  shotTime: trustedShotTime(sent, frame.shotTime),
+                },
+            ),
+          }
+        : {}),
+    };
+    if (client.input.accept(trusted)) {
       client.lastInput = now;
       const input = client.input;
       // Neutral heartbeat requests keep transport alive, but do not count as play.

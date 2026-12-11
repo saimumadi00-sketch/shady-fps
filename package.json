@@ -15,7 +15,8 @@
     "profile": "node scripts/run-browser.mjs tests/profile.mjs",
     "format": "prettier --write src scripts tests index.html style.css sw.js package.json",
     "multiplayer": "node server/index.mjs",
-    "test:multiplayer": "node scripts/run-browser.mjs tests/multiplayer-browser.mjs"
+    "test:multiplayer": "node scripts/run-browser.mjs tests/multiplayer-browser.mjs",
+    "test:lag": "node scripts/run-browser.mjs tests/multiplayer-lag-browser.mjs"
   },
   "engines": {
     "node": ">=20"
