@@ -4,10 +4,12 @@ export class SnapshotInterpolator {
     this.delayMs = delayMs;
     this.frames = [];
     this.epoch = null;
+    this.renderTime = undefined;
   }
   clear() {
     this.frames.length = 0;
     this.epoch = null;
+    this.renderTime = undefined;
   }
   push(packet, now) {
     const epoch = `${packet.code}:${packet.playerId}:${packet.match.state}`;
@@ -32,6 +34,7 @@ export class SnapshotInterpolator {
     const span = second.received - first.received;
     const t =
       span > 0 ? Math.max(0, Math.min(1, (target - first.received) / span)) : 1;
+    this.renderTime = first.time + (second.time - first.time) * t;
     return actors.map((actor) => {
       if (actor.id === playerId) return actor;
       const a = first.actors.find((a) => a.id === actor.id);
@@ -39,6 +42,8 @@ export class SnapshotInterpolator {
       if (
         !a ||
         !b ||
+        a.spawnId !== actor.spawnId ||
+        b.spawnId !== actor.spawnId ||
         a.alive !== actor.alive ||
         b.alive !== actor.alive ||
         actor.shield > a.shield + 0.1 ||
@@ -46,6 +51,7 @@ export class SnapshotInterpolator {
       )
         return actor;
       const pose = { ...actor };
+      pose.crouched = t < 1 ? a.crouched : b.crouched;
       for (const key of ["x", "y", "z", "eye", "pitch"])
         pose[key] = a[key] + (b[key] - a[key]) * t;
       const angle = Math.atan2(

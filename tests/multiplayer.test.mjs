@@ -8,6 +8,11 @@ import {
 import { WEAPONS, RECOIL_PATTERNS, recoilScale } from "../src/weapons.js";
 import { createMultiplayerServer } from "../server/index.mjs";
 import {
+  HitRewind,
+  HIT_HISTORY_LIMIT,
+  MAX_HIT_REWIND_MS,
+} from "../server/hit-rewind.mjs";
+import {
   MovementPrediction,
   PREDICTION_STEP,
 } from "../src/network-prediction.js";
@@ -55,6 +60,148 @@ function predictionFixture() {
   arena.bodies = [];
   return { ...room, actor, prediction, input, view, arena };
 }
+
+function rewindFixture() {
+  const fixture = setup();
+  const { host, friend } = fixture;
+  const game = host.room.game;
+  for (const actor of game.actors) {
+    actor.alive = actor === host.actor || actor === friend.actor;
+    actor.respawn = 999;
+  }
+  Object.assign(host.actor, {
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: Math.PI / 2,
+    pitch: 0,
+    eye: 1.58,
+    shield: 0,
+    cooldown: 0,
+  });
+  Object.assign(friend.actor, {
+    x: 8,
+    y: 0,
+    z: 0,
+    shield: 0,
+    crouched: false,
+  });
+  game.random = () => 0;
+  game.arena.ray = () => 100;
+  host.room.hitRewind.history.clear();
+  // Target crosses the ray at 100 ms and 500 ms in the past, but not at 200 ms.
+  for (let tick = 0; tick <= 60; tick++) {
+    game.time = tick / 60;
+    friend.actor.z = tick <= 54 ? (54 - tick) / 10 : (tick - 54) / 10;
+    if (tick === 30) friend.actor.z = 0;
+    host.room.hitRewind.record(game);
+  }
+  return { ...fixture, game };
+}
+
+test("a numbered shot hits the target viewed 100 ms ago and preserves current poses", () => {
+  const { service, host, friend, advance, game } = rewindFixture();
+  const before = { x: friend.actor.x, y: friend.actor.y, z: friend.actor.z };
+  service.input(host, {
+    seq: 0,
+    frames: [
+      {
+        seq: 0,
+        fire: true,
+        shotTime: game.time - 0.1 + PREDICTION_STEP,
+        view: { yaw: host.actor.yaw, pitch: 0, spawnId: host.actor.spawnId },
+      },
+    ],
+  });
+  advance(1);
+  assert.ok(friend.actor.hp < 100);
+  for (const key of ["x", "y", "z"])
+    assert.equal(friend.actor[key], before[key]);
+  assert.equal(service.snapshot(host).inputAck, 0);
+});
+
+test("a 500 ms claim clamps to 200 ms and misses the old target position", () => {
+  const { host, friend, game } = rewindFixture();
+  assert.equal(MAX_HIT_REWIND_MS, 200);
+  const clamped = host.room.hitRewind.pose(
+    game,
+    friend.actor,
+    host.actor,
+    game.time - 0.5,
+  );
+  assert.ok(Math.abs(clamped.z - 0.6) < 1e-9);
+  game.weapons.fire(host.actor, host.actor.yaw, 0, 1, game.time - 0.5);
+  assert.equal(friend.actor.hp, 100);
+});
+
+test("current walls still stop a rewound shot", () => {
+  const { host, friend, game } = rewindFixture();
+  game.arena.ray = () => 4;
+  game.weapons.fire(host.actor, host.actor.yaw, 0, 1, game.time - 0.1);
+  assert.equal(friend.actor.hp, 100);
+});
+
+test("dead and respawned targets cannot be hit at a previous life's position", () => {
+  for (const respawn of [false, true]) {
+    const { host, friend, game } = rewindFixture();
+    if (respawn) friend.actor.spawnId++;
+    else friend.actor.alive = false;
+    game.weapons.fire(host.actor, host.actor.yaw, 0, 1, game.time - 0.1);
+    assert.equal(friend.actor.hp, 100);
+  }
+});
+
+test("missing, non-finite and future shot times match current collision", () => {
+  for (const time of [undefined, null, NaN, Infinity, -Infinity, 2]) {
+    for (const z of [0, 2]) {
+      const { host, friend, game } = rewindFixture();
+      friend.actor.z = z;
+      game.weapons.fire(host.actor, host.actor.yaw, 0, 1, time);
+      assert.equal(friend.actor.hp < 100, z === 0);
+    }
+  }
+});
+
+test("history interpolates collision positions, tracks stance and life, and stays bounded", () => {
+  const rewind = new HitRewind();
+  const shooter = { id: 0 };
+  const target = {
+    id: 1,
+    x: 0,
+    y: 0,
+    z: 0,
+    crouched: false,
+    alive: false,
+    spawnId: 1,
+  };
+  const game = {
+    time: 0,
+    actors: [target],
+    humanControllers: new Map([[0, {}]]),
+  };
+  rewind.record(game);
+  game.time = 0.1;
+  target.alive = true;
+  rewind.record(game);
+  game.time = 0.2;
+  Object.assign(target, { x: 2, y: 1, z: 4, crouched: true });
+  rewind.record(game);
+  game.time = 0.21;
+  assert.equal(rewind.pose(game, target, shooter, 0.05), null);
+  const pose = rewind.pose(game, target, shooter, 0.15);
+  assert.ok(Math.abs(pose.x - 1) < 1e-9);
+  assert.ok(Math.abs(pose.y - 0.5) < 1e-9);
+  assert.ok(Math.abs(pose.z - 2) < 1e-9);
+  assert.equal(pose.crouched, false);
+  assert.equal(rewind.pose(game, target, shooter, 0.2).crouched, true);
+  assert.equal(rewind.pose(game, shooter, shooter, 0.15), shooter);
+  assert.equal(rewind.pose(game, target, { id: 2 }, 0.15), target);
+  for (let i = 0; i < 100; i++) {
+    game.time += PREDICTION_STEP;
+    rewind.record(game);
+  }
+  assert.equal(rewind.history.get(target.id).length, HIT_HISTORY_LIMIT);
+});
 
 test("movement replay after a snapshot converges with server simulation and discards acknowledged inputs", () => {
   const { service, host, advance, actor, prediction, input, view, arena } =
@@ -169,6 +316,8 @@ test("pending HTTP input requests do not block local movement or subsequent send
   });
   client.token = "test";
   client.apply(service.snapshot(host));
+  client.renderActors(performance.now());
+  const viewedTime = client.interpolation.renderTime;
   game.arena.bodies = [];
   input.keys.add("KeyW");
   const initial = { x: game.player.x, z: game.player.z };
@@ -187,6 +336,7 @@ test("pending HTTP input requests do not block local movement or subsequent send
   );
   assert.equal(requests.length, 2);
   assert.equal(requests[0].frames[0].seq, 0);
+  assert.equal(requests[0].frames[0].shotTime, viewedTime);
   assert.equal(requests[1].frames[0].seq, 1);
   finish.forEach((resolve) => resolve({ ok: true }));
   await Promise.all([first, second]);
@@ -618,6 +768,7 @@ test("remote presentation interpolates poses and wrapped angles without changing
   buffer.push(packet(latest, 1.05), 50);
   const local = { ...actor, id: 0, x: 8 };
   const poses = buffer.sample([local, latest], 0, 125);
+  assert.equal(buffer.renderTime, 1.025);
   assert.equal(poses[0], local);
   assert.equal(poses[1].x, 0.5);
   assert.ok(Math.abs(poses[1].yaw - Math.PI) < 1e-9);
@@ -637,6 +788,7 @@ test("remote presentation interpolates poses and wrapped angles without changing
     buffer.push(packet(latest, i, "menu"), 200 + i * 50);
   assert.ok(buffer.frames.length <= 12);
   buffer.clear();
+  assert.equal(buffer.renderTime, undefined);
   assert.equal(buffer.sample([local], 0, 5000)[0], local);
 });
 

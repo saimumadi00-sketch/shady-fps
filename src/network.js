@@ -313,6 +313,7 @@ export class NetworkClient {
       this.view,
       this.game.arena,
       dt,
+      this.interpolation.renderTime,
     );
     if (this.movement.pending.length > 300)
       this.disconnect("Movement acknowledgement timed out. Rejoin the room.");
@@ -329,6 +330,7 @@ export class NetworkClient {
     const i = this.input;
     const data = {
       seq: this.seq++,
+      shotTime: this.interpolation.renderTime,
       keys: i.active ? [...i.keys] : [],
       actions: i.active && !this.predictMovement ? [...i.actions] : [],
       view: this.view && {

@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { OfflineSimulation } from "../src/game.js";
 import { PlayerController } from "../src/player.js";
+import { HitRewind } from "./hit-rewind.mjs";
 import {
   SIDEARM,
   CLASS_IDS,
@@ -81,6 +82,7 @@ export class NetworkInput {
     this.fire = this.aim = this.touch = this.touchCrouch = false;
     // Absolute client view angles; null means "hold the current facing".
     this.view = null;
+    this.shotTime = undefined;
     if (this.frames) this.frames.length = 0;
   }
   consume(key) {
@@ -128,6 +130,7 @@ export class NetworkInput {
         before.pitch !== this.view.pitch),
     );
     this.moveX = finite(data.moveX, 1);
+    this.shotTime = Number.isFinite(data.shotTime) ? data.shotTime : undefined;
     this.moveY = finite(data.moveY, 1);
     for (const key of ["fire", "aim", "touch", "touchCrouch"])
       this[key] = data[key] === true;
@@ -162,6 +165,7 @@ export class NetworkInput {
     this.actions.clear();
     this.moveX = this.moveY = 0;
     this.touchCrouch = false;
+    this.shotTime = undefined;
     const frame = this.frames.shift();
     if (!frame) return;
     this.processedSeq = frame.seq;
@@ -175,6 +179,7 @@ export class NetworkInput {
       "aim",
       "touch",
       "touchCrouch",
+      "shotTime",
     ])
       this[key] = frame[key];
     this.actions = new Set(frame.actions);
@@ -211,6 +216,9 @@ export class RoomService {
         { mode: data.mode, map: data.map, humanControllers: controllers },
       );
       room = { code, game, clients: new Map(), host: null, controllers };
+      room.hitRewind = new HitRewind();
+      game.rewindHitPose = (target, shooter, time) =>
+        room.hitRewind.pose(game, target, shooter, time);
       room.names = game.actors.map((a) => (a.id === 0 ? "Pilot" : a.name));
       this.rooms.set(code, room);
     } else {
@@ -283,6 +291,8 @@ export class RoomService {
       c.actor.weapon = c.weapon;
       room.game.spawns.spawn(c.actor);
     }
+    room.hitRewind.history.clear();
+    room.hitRewind.record(room.game);
   }
   input(client, data) {
     const now = this.now();
@@ -332,7 +342,10 @@ export class RoomService {
       if (this.now() - c.lastInput > 350) c.input.clear();
       if (!c.stream && this.now() - c.created > 10000) this.leave(c);
     }
-    for (const room of this.rooms.values()) room.game.update(dt);
+    for (const room of this.rooms.values()) {
+      room.game.update(dt);
+      room.hitRewind.record(room.game);
+    }
   }
   snapshot(client) {
     const { room, actor } = client,

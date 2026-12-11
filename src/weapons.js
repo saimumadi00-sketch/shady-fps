@@ -862,7 +862,7 @@ export class WeaponController {
     }
   }
   // Resolve a shot synchronously in the simulation; animation never decides whether it hits.
-  fire(a, yaw = a.yaw, pitch = a.pitch, accuracy = 1) {
+  fire(a, yaw = a.yaw, pitch = a.pitch, accuracy = 1, shotTime) {
     // Reject cross-class weapons even if an external caller bypassed the equip method.
     if (!canEquip(a, a.weapon)) return false;
     const game = this.game,
@@ -908,7 +908,11 @@ export class WeaponController {
     // Include teammates as blockers; DamageSystem separately rejects friendly damage.
     for (const target of game.actors) {
       if (target === a || !target.alive) continue;
-      for (const box of hitboxes(target)) {
+      const pose = game.rewindHitPose
+        ? game.rewindHitPose(target, a, shotTime)
+        : target;
+      if (!pose) continue;
+      for (const box of hitboxes(pose)) {
         const t = rayBox(o, d, box, length);
         // A teammate whose volume overlaps the muzzle cannot absorb the shot at distance zero.
         if (t === 0 && target.team === a.team) continue;

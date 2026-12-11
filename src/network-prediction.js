@@ -34,13 +34,14 @@ export class MovementPrediction {
     actor.wantsFire = command.fire || command.actions.includes("fire");
     this.movement.update(actor, input, arena, PREDICTION_STEP, handling(actor));
   }
-  update(actor, input, view, arena, dt) {
+  update(actor, input, view, arena, dt, shotTime) {
     const decay = Math.exp(-15 * Math.min(dt, 0.25));
     for (const key of ["x", "y", "z"]) this.offset[key] *= decay;
     this.accumulator += Math.min(dt, 0.25);
     while (this.accumulator >= PREDICTION_STEP) {
       const command = {
         seq: this.seq++,
+        shotTime,
         keys: input.active ? [...(input.keys || [])] : [],
         actions: input.active ? [...(input.actions || [])] : [],
         view: { ...view },

@@ -87,11 +87,20 @@ export class PlayerController {
     if (i.consume("KeyR")) g.weapons.reload(a);
     // Automatic guns use held fire; semi-automatic guns require a new press, which is
     // buffered briefly so a tap during the cooldown fires as soon as the weapon is ready.
-    if (i.consume("fire")) this.fireBuffer = FIRE_BUFFER;
+    if (i.consume("fire")) {
+      this.fireBuffer = FIRE_BUFFER;
+      this.fireTime = i.shotTime;
+    }
     const automatic = WEAPONS[a.weapon].automatic;
     if (
       (automatic ? i.fire : this.fireBuffer > 0) &&
-      g.weapons.fire(a) &&
+      g.weapons.fire(
+        a,
+        a.yaw,
+        a.pitch,
+        1,
+        automatic ? i.shotTime : this.fireTime,
+      ) &&
       !automatic
     )
       this.fireBuffer = 0;
