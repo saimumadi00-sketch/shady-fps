@@ -92,7 +92,7 @@ test("suppression muffles world sounds but not the player's own cues", () => {
     shot = outOf("shot", null),
     remote = outOf("shot", far);
   assert.ok(reaches(hit, dest) && !reaches(hit, audio.muffle), "hit marker bypasses the muffle");
-  assert.ok(reaches(shot, dest) && !reaches(shot, audio.muffle), "own gun bypasses the muffle");
+  assert.ok(shot.out.includes(audio.master) && audio.reverb.out.length === 1 && audio.reverb.out[0] === audio.muffle, "own gun bypasses the muffle directly; shared reverb passes through it");
   assert.ok(reaches(remote, audio.muffle) && reaches(remote, dest), "world shot is muffled");
 });
 test("full suppression keeps the world audible above the muffle floor", () => {

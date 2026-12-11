@@ -243,7 +243,7 @@ export class AudioManager {
         try {
           this.reverb = c.createConvolver();
           this.reverb.buffer = this.buildReverb(c);
-          this.reverb.connect(this.master);
+          this.reverb.connect(this.muffle);
         } catch {
           this.reverb = null;
         }
