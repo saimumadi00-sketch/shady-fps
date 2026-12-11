@@ -13,6 +13,7 @@ const FILES = [
   "./src/main.js",
   "./src/network.js",
   "./src/network-interpolation.js",
+  "./src/network-prediction.js",
   "./src/math.js",
   "./src/world.js",
   "./src/conquest.js",

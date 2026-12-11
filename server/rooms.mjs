@@ -70,6 +70,9 @@ export class NetworkInput {
   constructor() {
     this.clear();
     this.seq = -1;
+    this.frames = [];
+    this.processedSeq = -1;
+    this.sequenced = false;
   }
   clear() {
     this.keys = new Set();
@@ -78,6 +81,7 @@ export class NetworkInput {
     this.fire = this.aim = this.touch = this.touchCrouch = false;
     // Absolute client view angles; null means "hold the current facing".
     this.view = null;
+    if (this.frames) this.frames.length = 0;
   }
   consume(key) {
     const value = this.actions.has(key);
@@ -85,7 +89,12 @@ export class NetworkInput {
     return value;
   }
   accept(data) {
-    if (!Number.isSafeInteger(data.seq) || data.seq <= this.seq) return false;
+    if (!Number.isSafeInteger(data.seq)) return false;
+    // HTTP requests may complete out of order now that sends can overlap.
+    if (data.seq <= this.seq)
+      return Array.isArray(data.frames)
+        ? this.acceptFrames(data.frames)
+        : false;
     this.seq = data.seq;
     this.keys = new Set(
       Array.isArray(data.keys)
@@ -122,7 +131,53 @@ export class NetworkInput {
     this.moveY = finite(data.moveY, 1);
     for (const key of ["fire", "aim", "touch", "touchCrouch"])
       this[key] = data[key] === true;
+    if (Array.isArray(data.frames)) this.acceptFrames(data.frames);
     return true;
+  }
+  acceptFrames(frames) {
+    this.sequenced = true;
+    let accepted = false;
+    // Fixed server ticks determine movement time; clients cannot submit a duration.
+    for (const frame of frames.slice(0, 15)) {
+      if (
+        !frame ||
+        !Number.isSafeInteger(frame.seq) ||
+        frame.seq <= this.processedSeq ||
+        this.frames.some((queued) => queued.seq === frame.seq)
+      )
+        continue;
+      if (this.frames.length >= 300) break;
+      const input = new NetworkInput();
+      if (!input.accept({ ...frame, frames: undefined })) continue;
+      this.frames.push(input);
+      accepted = true;
+    }
+    this.frames.sort((a, b) => a.seq - b.seq);
+    return accepted;
+  }
+  step(actor) {
+    if (!this.sequenced) return;
+    // Missing commands must not suspend gravity or let a stalled client hover.
+    this.keys = new Set();
+    this.actions.clear();
+    this.moveX = this.moveY = 0;
+    this.touchCrouch = false;
+    const frame = this.frames.shift();
+    if (!frame) return;
+    this.processedSeq = frame.seq;
+    if (frame.view?.spawnId !== actor.spawnId) return;
+    for (const key of [
+      "keys",
+      "view",
+      "moveX",
+      "moveY",
+      "fire",
+      "aim",
+      "touch",
+      "touchCrouch",
+    ])
+      this[key] = frame[key];
+    this.actions = new Set(frame.actions);
   }
 }
 export class RoomService {
@@ -287,6 +342,7 @@ export class RoomService {
       mode: g.mode,
       map: g.mapId,
       playerId: actor.id,
+      inputAck: client.input.processedSeq,
       host: room.host === client.token,
       players: [...room.clients.values()].map((c) => ({
         id: c.actor.id,

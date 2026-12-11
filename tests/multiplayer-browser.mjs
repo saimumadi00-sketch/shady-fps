@@ -7,6 +7,7 @@ await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${app.server.address().port}`;
 const browser = await chromium.launch({
   headless: true,
+  executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH,
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 });
 const errors = [];

@@ -1,4 +1,5 @@
 import { SnapshotInterpolator } from "./network-interpolation.js";
+import { MovementPrediction } from "./network-prediction.js";
 import { aimScale, FIRE_BUFFER } from "./player.js";
 import {
   WEAPONS,
@@ -10,7 +11,7 @@ import {
 } from "./weapons.js";
 import { clamp } from "./math.js";
 // Shared matches use authenticated HTTP input and a continuous snapshot stream.
-// The client owns its view angles so aiming responds instantly; the server owns everything else.
+// Local movement and aim respond immediately; snapshots retain server authority.
 export class NetworkClient {
   constructor(
     game,
@@ -25,11 +26,12 @@ export class NetworkClient {
     this.base = base;
     this.token = null;
     this.seq = 0;
-    this.busy = false;
     this.host = false;
     this.ready = false;
     this.ping = 0;
     this.interpolation = new SnapshotInterpolator();
+    this.movement = new MovementPrediction();
+    this.predictMovement = false;
     // Local view angles for the current life, plus predicted recoil state.
     this.view = null;
     this.predicted = {
@@ -136,6 +138,7 @@ export class NetworkClient {
     this.interpolation.push(packet, performance.now());
     const g = this.game,
       old = g.player,
+      previous = { ...old },
       oldHp = old.hp,
       oldSuppression = old.suppression || 0;
     // Other players' shots are not simulated locally: a fresh muzzle flash together with a
@@ -158,6 +161,15 @@ export class NetworkClient {
     }
     g.player = g.actors[packet.playerId];
     const me = g.player;
+    this.predictMovement = Number.isSafeInteger(packet.inputAck);
+    if (this.predictMovement)
+      this.movement.reconcile(
+        me,
+        previous,
+        packet.inputAck,
+        g.arena,
+        !this.ready || packet.match.state !== "playing" || !previous.alive,
+      );
     const p = this.predicted,
       serverPitch = me.recoilPitch || 0,
       serverYaw = me.recoilYaw || 0;
@@ -238,6 +250,7 @@ export class NetworkClient {
       i.dx = i.dy = 0;
       p.presses = i.firePresses;
       p.buffer = 0;
+      this.updateMovement(dt);
       return;
     }
     const scale = aimScale(a, i, sensitivity);
@@ -258,6 +271,8 @@ export class NetworkClient {
     // Mirror the server's semi-auto press buffer so predicted shots match authoritative ones.
     if (i.firePresses !== p.presses) p.buffer = FIRE_BUFFER;
     p.presses = i.firePresses;
+    this.applyView(a);
+    this.updateMovement(dt);
     if (
       (w.automatic ? i.fire : p.buffer > 0) &&
       p.cooldown === 0 &&
@@ -284,6 +299,24 @@ export class NetworkClient {
     }
     this.applyView(a);
   }
+  updateMovement(dt) {
+    if (
+      !this.ready ||
+      !this.view ||
+      !this.game.player.alive ||
+      !this.predictMovement
+    )
+      return;
+    this.movement.update(
+      this.game.player,
+      this.input,
+      this.view,
+      this.game.arena,
+      dt,
+    );
+    if (this.movement.pending.length > 300)
+      this.disconnect("Movement acknowledgement timed out. Rejoin the room.");
+  }
   // Displayed angles are raw aim plus predicted recoil, matching how the server combines them.
   applyView(a) {
     const v = this.view,
@@ -292,13 +325,12 @@ export class NetworkClient {
     a.pitch = clamp(v.pitch + p.recoilPitch, -1.45, 1.45);
   }
   async send() {
-    if (!this.token || !this.ready || this.busy) return;
-    this.busy = true;
+    if (!this.token || !this.ready) return;
     const i = this.input;
     const data = {
       seq: this.seq++,
       keys: i.active ? [...i.keys] : [],
-      actions: i.active ? [...i.actions] : [],
+      actions: i.active && !this.predictMovement ? [...i.actions] : [],
       view: this.view && {
         yaw: this.view.yaw,
         pitch: this.view.pitch,
@@ -310,16 +342,17 @@ export class NetworkClient {
       aim: i.active && i.aim,
       touch: i.touch,
       touchCrouch: i.active && i.touchCrouch,
+      ...(this.predictMovement
+        ? { frames: this.movement.unsent.splice(0, 6) }
+        : {}),
     };
-    i.actions.clear();
+    if (!this.predictMovement) i.actions.clear();
     const started = performance.now();
     try {
       await this.request("input", data);
       this.ping = Math.round(performance.now() - started);
     } catch (error) {
       this.disconnect(error.message);
-    } finally {
-      this.busy = false;
     }
   }
   renderActors(now) {
@@ -327,6 +360,10 @@ export class NetworkClient {
       this.game.actors,
       this.game.player.id,
       now,
+    );
+    this.game.renderPlayer = this.movement.pose(this.game.player);
+    this.game.renderActors = this.game.renderActors.map((actor) =>
+      actor.id === this.game.player.id ? this.game.renderPlayer : actor,
     );
   }
   async leave() {
@@ -340,6 +377,8 @@ export class NetworkClient {
     this.abort?.abort();
     clearInterval(this.watchdog);
     this.interpolation.clear();
+    this.movement.clear();
+    this.game.renderPlayer = null;
     this.game.renderActors = null;
     this.input.active = false;
     this.input.clear();

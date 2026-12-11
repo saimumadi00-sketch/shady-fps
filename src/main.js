@@ -572,7 +572,7 @@ try {
       network?.renderActors(now);
       // Surround audio: the listener follows the camera; footsteps come from (interpolated) poses.
       if (game.match.state === "playing") {
-        const p = game.player;
+        const p = game.renderPlayer || game.player;
         audio.setListener(p.x, p.y + p.eye, p.z, p.yaw, p.pitch);
         footsteps.update(
           game.renderActors || game.actors,

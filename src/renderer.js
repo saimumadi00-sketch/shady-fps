@@ -266,7 +266,7 @@ export class Renderer {
   // `timings` is passed only during matches, so menu frames never reach the GPU average.
   render(game, quality, time, timings) {
     const g = this.gl,
-      p = game.player;
+      p = game.renderPlayer || game.player;
     this.gpuTimer.poll((ms) => timings?.add("gpu", ms));
     if (timings) this.gpuTimer.begin();
     this.resize(quality.scale);

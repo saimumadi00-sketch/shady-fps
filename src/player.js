@@ -32,6 +32,7 @@ export class PlayerController {
     const g = this.game,
       a = this.actor || g.player,
       i = this.input;
+    i.step?.(a);
     // A press made while the gun is still coming up from a sprint is held, not lost.
     if (!(a.sprintOut > 0)) this.fireBuffer = Math.max(0, this.fireBuffer - dt);
     if (!a.alive) {

@@ -7,6 +7,10 @@ import {
 } from "../server/rooms.mjs";
 import { WEAPONS, RECOIL_PATTERNS, recoilScale } from "../src/weapons.js";
 import { createMultiplayerServer } from "../server/index.mjs";
+import {
+  MovementPrediction,
+  PREDICTION_STEP,
+} from "../src/network-prediction.js";
 function setup(mode = "tdm") {
   let now = 0;
   const service = new RoomService({ now: () => now });
@@ -33,6 +37,160 @@ function setup(mode = "tdm") {
     clock: (n) => (now = n),
   };
 }
+
+function predictionFixture() {
+  const room = setup();
+  const actor = { ...room.host.actor };
+  const prediction = new MovementPrediction();
+  const input = {
+    active: true,
+    keys: new Set(["KeyW"]),
+    actions: new Set(),
+    moveX: 0,
+    moveY: 0,
+  };
+  const view = { yaw: actor.yaw, pitch: actor.pitch, spawnId: actor.spawnId };
+  const arena = room.host.room.game.arena;
+  // Keep the deterministic replay test independent of moving bodies and bot decisions.
+  arena.bodies = [];
+  return { ...room, actor, prediction, input, view, arena };
+}
+
+test("movement replay after a snapshot converges with server simulation and discards acknowledged inputs", () => {
+  const { service, host, advance, actor, prediction, input, view, arena } =
+    predictionFixture();
+  for (let n = 0; n < 12; n++) {
+    if (n === 2) input.actions.add("Space");
+    prediction.update(actor, input, view, arena, PREDICTION_STEP);
+  }
+  const expected = { ...actor };
+  service.input(host, { seq: 0, frames: prediction.unsent.splice(0) });
+  assert.equal(
+    service.snapshot(host).inputAck,
+    -1,
+    "receipt is not processing",
+  );
+  advance(5);
+  const snapshot = service.snapshot(host);
+  assert.equal(snapshot.inputAck, 4);
+  Object.assign(actor, snapshot.actors[host.actor.id]);
+  // An intentionally incorrect prediction is replaced by authority plus replay.
+  prediction.reconcile(
+    actor,
+    { ...expected, x: expected.x + 0.2 },
+    snapshot.inputAck,
+    arena,
+  );
+  assert.deepEqual(
+    prediction.pending.map((command) => command.seq),
+    [5, 6, 7, 8, 9, 10, 11],
+  );
+  for (const key of ["x", "y", "z", "vy", "slideTime"])
+    assert.ok(Math.abs(actor[key] - expected[key]) < 1e-9, key);
+  assert.ok(Math.abs(prediction.pose(actor).x - expected.x - 0.2) < 1e-9);
+  advance(7);
+  for (const key of ["x", "y", "z", "vy"])
+    assert.ok(Math.abs(actor[key] - host.actor[key]) < 1e-9, key);
+  const previous = { ...actor };
+  Object.assign(actor, service.snapshot(host).actors[host.actor.id]);
+  prediction.reconcile(actor, previous, 11, arena);
+  assert.equal(prediction.pending.length, 0);
+});
+
+test("large movement corrections snap and new lives or death discard prediction", () => {
+  for (const change of [{ x: 100 }, { spawnId: 999 }, { alive: false }]) {
+    const { actor, prediction, input, view, arena } = predictionFixture();
+    prediction.update(actor, input, view, arena, PREDICTION_STEP);
+    const previous = { ...actor };
+    Object.assign(actor, change);
+    const authority = { ...actor };
+    prediction.reconcile(actor, previous, -1, arena);
+    assert.equal(prediction.pending.length, 0);
+    assert.equal(prediction.unsent.length, 0);
+    assert.deepEqual(prediction.pose(actor), authority);
+  }
+});
+
+test("sequenced movement remains validated and cannot run faster than server ticks", () => {
+  const { service, host, advance, actor, prediction, input, view, arena } =
+    predictionFixture();
+  prediction.update(actor, input, view, arena, PREDICTION_STEP * 4);
+  const frames = prediction.unsent.map((frame) => ({
+    ...frame,
+    dt: 100,
+    moveX: Infinity,
+    keys: ["KeyW", "hack"],
+  }));
+  service.input(host, { seq: 0, frames });
+  assert.deepEqual([...host.input.frames[0].keys], ["KeyW"]);
+  assert.equal(host.input.frames[0].moveX, 0);
+  advance(1);
+  assert.equal(service.snapshot(host).inputAck, 0);
+  assert.equal(host.input.frames.length, 3);
+  assert.equal(host.input.frames[0].dt, undefined);
+  advance(3);
+  Object.assign(host.actor, { y: 10, vy: 0 });
+  advance(1);
+  assert.ok(
+    host.actor.y < 10,
+    "missing commands cannot suspend server gravity",
+  );
+  assert.equal(service.snapshot(host).inputAck, 3);
+});
+
+test("overlapping requests retain reordered movement commands without replaying duplicates", () => {
+  const { service, host, advance, actor, prediction, input, view, arena } =
+    predictionFixture();
+  prediction.update(actor, input, view, arena, PREDICTION_STEP * 4);
+  const frames = prediction.unsent;
+  service.input(host, { seq: 1, frames: frames.slice(2) });
+  service.input(host, { seq: 0, frames: frames.slice(0, 2) });
+  service.input(host, { seq: 1, frames });
+  assert.deepEqual(
+    host.input.frames.map((frame) => frame.seq),
+    [0, 1, 2, 3],
+  );
+  advance(4);
+  assert.equal(service.snapshot(host).inputAck, 3);
+  for (const key of ["x", "y", "z"])
+    assert.ok(Math.abs(actor[key] - host.actor[key]) < 1e-9, key);
+});
+
+test("pending HTTP input requests do not block local movement or subsequent sends", async () => {
+  const { NetworkClient } = await import("../src/network.js");
+  const { service, host } = setup();
+  const { OfflineSimulation } = await import("../src/game.js");
+  const input = new NetworkInput();
+  input.active = true;
+  const game = new OfflineSimulation(input, { play() {} });
+  const client = new NetworkClient(game, input, {
+    onState() {},
+    onDisconnect() {},
+  });
+  client.token = "test";
+  client.apply(service.snapshot(host));
+  game.arena.bodies = [];
+  input.keys.add("KeyW");
+  const initial = { x: game.player.x, z: game.player.z };
+  const requests = [];
+  const finish = [];
+  client.request = (path, data) => {
+    requests.push(data);
+    return new Promise((resolve) => finish.push(resolve));
+  };
+  client.updateView(PREDICTION_STEP);
+  const first = client.send();
+  client.updateView(PREDICTION_STEP);
+  const second = client.send();
+  assert.ok(
+    Math.hypot(game.player.x - initial.x, game.player.z - initial.z) > 0,
+  );
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].frames[0].seq, 0);
+  assert.equal(requests[1].frames[0].seq, 1);
+  finish.forEach((resolve) => resolve({ ok: true }));
+  await Promise.all([first, second]);
+});
 test("rooms assign independent humans, preserve loadouts and fill remaining slots with bots", () => {
   const { host, friend, service } = setup();
   assert.equal(service.snapshot(host).playerId, 0);
@@ -300,6 +458,8 @@ test("two real network clients stream the same match and pausing sends neutral i
     const room = app.service.rooms.get(a.client.code);
     room.game.bots.update = () => {};
     timer = setInterval(() => {
+      a.client.updateView(1 / 30);
+      b.client.updateView(1 / 30);
       a.client.send();
       b.client.send();
     }, 1000 / 30);
