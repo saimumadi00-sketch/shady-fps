@@ -27,7 +27,7 @@ The root page opens the operator plate: pick an operator from the file tabs on t
 
 ## Modes
 
-**Team Deathmatch — four maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Yard 07* (three lanes around freight stacks), *Rail Cut* (`railcut`, long sightlines across boxcars), *Foundry* (`foundry`, close-quarters rooms and doorways) and *Quarry* (`quarry`, rock pillars and jumpable ledges). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
+**Team Deathmatch — five maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Yard 07* (three lanes around freight stacks), *Rail Cut* (`railcut`, long sightlines across boxcars), *Foundry* (`foundry`, close-quarters rooms and doorways), *Quarry* (`quarry`, rock pillars and jumpable ledges) and *Old Dhaka* (`dhaka`, a bazaar street, narrow galis and courtyard houses inspired by Shankhari Bazar). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
 
 **Conquest — FreeDM Outpost.** An adaptation of the BSD-licensed FreeDM MAP01 layout with three sectors: A / West Depot, B / Central Yard, C / East Relay.
 

@@ -12,7 +12,7 @@ Public players who find Crosscurrent and should want to come back. They play in 
 
 ## Product Purpose
 
-A browser FPS with the feel and structure of a full modern military shooter: an operator-select front end, class-based weapons, Team Deathmatch on four maps, and Conquest with tickets, sectors and forward spawns. It needs no account and no download. Success means a stranger reaches a match in under a minute, the gunplay feels right, and they come back.
+A browser FPS with the feel and structure of a full modern military shooter: an operator-select front end, class-based weapons, Team Deathmatch on five maps, and Conquest with tickets, sectors and forward spawns. It needs no account and no download. Success means a stranger reaches a match in under a minute, the gunplay feels right, and they come back.
 
 ## Positioning
 
@@ -22,7 +22,7 @@ What players should remember about Crosscurrent compared with other browser shoo
 - **Console-grade feel.** Class roles, learnable recoil patterns, damage falloff, sprint-out handling, shot bloom, suppression and slides are tuned like a full shooter (see `WEAPON_ROLE_DESIGN.md`).
 - **Zero friction.** No account, no install, playable offline, and fully playable on a phone.
 - **Squad fantasy.** The operator plate shows your operator at full height holding their class weapon with the squad behind them, and the kit is changed on the figure itself.
-- **Recognisable settings, in both senses.** An options menu laid out the way shooter players already know (sensitivity, FOV, keybinds, graphics, audio), and maps with distinct identities that players remember and name (Yard 07, Rail Cut, Foundry, Quarry, Outpost).
+- **Recognisable settings, in both senses.** An options menu laid out the way shooter players already know (sensitivity, FOV, keybinds, graphics, audio), and maps with distinct identities that players remember and name (Yard 07, Rail Cut, Foundry, Quarry, Old Dhaka, Outpost).
 
 ## Operating Context
 
@@ -33,7 +33,7 @@ What players should remember about Crosscurrent compared with other browser shoo
 
 ## Capabilities and Constraints
 
-- Modes: Team Deathmatch (5v5, first to 15/30/50, 3/7/10-minute timer, four maps) and Conquest on FreeDM Outpost (three sectors, 150 tickets).
+- Modes: Team Deathmatch (5v5, first to 15/30/50, 3/7/10-minute timer, five maps) and Conquest on FreeDM Outpost (three sectors, 150 tickets).
 - Classes: Assault (rifles), Engineer (SMGs), Support (LMGs), Recon (marksman rifles), each with an armoury of modern and WW2 primaries and a shared pistol. Finishes and optics are cosmetic.
 - **Not built:** rankings, matchmaking, progression and party systems. The old simulated lobby that faked them was removed; design must not reintroduce fake versions or real-looking player data until they exist.
 - **Touch parity is binding.** Every screen and match feature must work on a phone in landscape, not only on desktop.
