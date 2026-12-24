@@ -3,7 +3,7 @@ import { NetworkClient } from "./network.js";
 import { InputManager } from "./input.js";
 import { SettingsManager, QualityManager, AudioManager } from "./settings.js";
 import { FrameTimings } from "./frame-timings.js";
-import { FootstepTracker, lineOfSound } from "./audio.js";
+import { FootstepTracker, ImpactTracker, lineOfSound } from "./audio.js";
 import { outpostMap } from "./outpost-map.js";
 import { TDM_MAPS, tdmMap, tdmOverview } from "./maps/tdm-maps.js";
 import { OfflineSimulation } from "./game.js";
@@ -525,6 +525,7 @@ try {
     }
   });
   const footsteps = new FootstepTracker();
+  const impacts = new ImpactTracker();
   let last = performance.now(),
     accumulator = 0,
     hudTime = 0,
@@ -578,6 +579,9 @@ try {
           game.renderActors || game.actors,
           p.id,
           (kind, volume, source) => audio.play(kind, volume, 0, source),
+        );
+        impacts.update(game.effects, (kind, volume, source) =>
+          audio.play(kind, volume, 0, source),
         );
       } else footsteps.clear();
       const renderStart = performance.now();

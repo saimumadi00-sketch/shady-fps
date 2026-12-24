@@ -7,7 +7,11 @@ import { rayBox } from "./math.js";
 
 // Cues beyond this distance are inaudible and skipped before allocating nodes.
 export const MAX_HEARING = 90;
-// Footsteps are low priority: drop them first when many voices are already playing.
+// Metres at which a positioned cue starts to fade: gunfire and strikes carry, steps do not.
+const CARRY = { shot: 6, impact: 5, flesh: 5 },
+  // Gain after the compressor, so the mix uses the headroom it leaves (see the limiter).
+  MAKEUP = 1.6;
+// Footsteps and impacts are low priority: drop them first when many voices are already playing.
 const MAX_VOICES = 72,
   STEP_VOICE_LIMIT = 48,
   // Metres within which a world sound is never dropped by the voice cap.
@@ -85,7 +89,7 @@ export function sampleFor(kind, weapon = 0, positioned = false) {
       file: Math.random() < 0.7 ? "impact-1.wav" : "impact-2.wav",
       rate: 1,
       gain: 1,
-      tail: 0.8,
+      tail: 0.5,
       jitter: 0.08,
     };
   if (kind === "dry") return { file: "dry.mp3", rate: 1, gain: 1.6, tail: 0.4 };
@@ -105,12 +109,12 @@ export const SPEED_OF_SOUND = 343;
 // Share of a cue sent to the outdoor reverb. Distant cues are mostly echo.
 export function reverbSend(kind, range = 0) {
   if (kind === "shot") return Math.min(0.75, 0.24 + range / 70);
-  if (kind === "impact" || kind === "snap") return 0.18;
+  if (kind === "impact" || kind === "snap" || kind === "flesh") return 0.18;
   if (kind === "land" || kind === "death" || kind === "hurt") return 0.08;
   return 0;
 }
 // Wall muffling: a blocked sound loses its highs and much of its level, but stays audible.
-export const OCCLUDED = Object.freeze({ cutoff: 650, gain: 0.45 });
+export const OCCLUDED = Object.freeze({ cutoff: 1200, gain: 0.6 });
 // Low-pass cutoff and gain for a positioned cue: air dulls distant sounds, walls muffle them.
 export function propagation(range, occluded = false) {
   const air = Math.max(700, 18000 / (1 + range / 6));
@@ -237,7 +241,18 @@ export class AudioManager {
         this.muffle.connect(this.master);
         this.volume = c.createGain();
         this.volume.gain.value = (this.settings.values.volume ?? 80) / 100;
-        this.master.connect(this.volume);
+        // Soft limiter: quiet sounds gain MAKEUP, and peaks round off below full scale, so a
+        // crowded firefight never clips. The curve spans inputs up to +/-2.
+        const drive = c.createGain(),
+          limiter = c.createWaveShaper(),
+          curve = new Float32Array(1025);
+        for (let i = 0; i < curve.length; i++)
+          curve[i] = Math.tanh((i / 512 - 1) * 2);
+        drive.gain.value = MAKEUP / 2;
+        limiter.curve = curve;
+        this.master.connect(drive);
+        drive.connect(limiter);
+        limiter.connect(this.volume);
         this.volume.connect(c.destination);
         // Shared outdoor reverb; cues send to it by kind and distance (reverbSend).
         try {
@@ -290,7 +305,12 @@ export class AudioManager {
   // with distance; without one it plays directly, as for the local player's own gun.
   play(kind, volume = 0.5, weapon = 0, source = null) {
     const c = this.context;
-    if (!c || c.state !== "running" || !this.settings.values.sound) return;
+    if (!c || !this.settings.values.sound) return;
+    // The browser can suspend audio mid-match (device change, a call, sleep): ask for it back.
+    if (c.state !== "running") {
+      c.resume().catch(() => {});
+      return;
+    }
     const level = (this.settings.values.volume ?? 80) / 100;
     if (level <= 0) return;
     if (this.volume) this.volume.gain.value = level;
@@ -303,7 +323,8 @@ export class AudioManager {
       // Only distant world sounds are capped: your own cues and anything close always play.
       if (
         range > ALWAYS_HEARD &&
-        this.voices >= (kind === "step" ? STEP_VOICE_LIMIT : MAX_VOICES)
+        this.voices >=
+          (kind === "step" || kind === "impact" ? STEP_VOICE_LIMIT : MAX_VOICES)
       )
         return;
       path = propagation(range, this.occluded?.(l, source) || false);
@@ -346,7 +367,7 @@ export class AudioManager {
       const panner = c.createPanner();
       panner.panningModel = "HRTF";
       panner.distanceModel = "inverse";
-      panner.refDistance = 2.5;
+      panner.refDistance = CARRY[kind] || 2.5;
       panner.maxDistance = MAX_HEARING;
       panner.rolloffFactor = 1.1;
       if (panner.positionX) {
@@ -381,9 +402,33 @@ export class AudioManager {
     }
     setTimeout(done, (lag + length + 0.1) * 1000);
   }
+  // The hard crack and thump of a round striking a wall, layered under the recorded debris so
+  // an impact cuts through gunfire.
+  strike(t, out, nodes) {
+    const c = this.context;
+    for (const [type, frequency, length, level] of [
+      ["highpass", 2600 + Math.random() * 1200, 0.03, 0.9],
+      ["lowpass", 520 + Math.random() * 160, 0.09, 1],
+    ]) {
+      const s = c.createBufferSource(),
+        f = c.createBiquadFilter(),
+        g = c.createGain();
+      s.buffer = this.noise;
+      f.type = type;
+      f.frequency.value = frequency;
+      g.gain.setValueAtTime(level, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      s.connect(f);
+      f.connect(g);
+      g.connect(out);
+      s.start(t, Math.random() * 0.8, length + 0.02);
+      nodes.push(s, f, g);
+    }
+  }
   // Build the synthesis graph for one cue into `out`; returns its length in seconds.
   voice(kind, weapon, t, out, nodes, positioned = false) {
     const c = this.context;
+    if (kind === "impact") this.strike(t, out, nodes);
     // A decoded recording replaces the synthesized cue; it is faded out after `tail` seconds.
     const sample = sampleFor(kind, weapon, positioned),
       buffer = sample && this.samples.get(sample.file);
@@ -435,8 +480,10 @@ export class AudioManager {
       }
       return length;
     }
+    // The strike above stands in for an impact recording that has not loaded.
+    if (kind === "impact") return 0.12;
     // Recording-only cues with no synthesized version yet stay silent until they load.
-    if (kind === "impact" || kind === "death" || kind === "dry") return 0;
+    if (kind === "death" || kind === "dry") return 0;
     if (kind === "mag-out" || kind === "mag-in" || kind === "rack")
       kind = "reload";
     const tone = (type, from, to, duration, level, delay = 0) => {
@@ -483,6 +530,14 @@ export class AudioManager {
       burst("lowpass", 1400, 0.6, w.tail * 0.9, 0.11, 0.075);
       burst("lowpass", 700, 0.6, w.tail * 1.2, 0.06, 0.16);
       return w.tail + 0.2;
+    }
+    if (kind === "flesh") {
+      // A round striking a body: a wet slap over a dull, heavy thud.
+      const pitch = 0.88 + Math.random() * 0.24;
+      burst("bandpass", 1100 * pitch, 0.8, 0.035, 0.9);
+      burst("lowpass", 420 * pitch, 0.8, 0.09, 1);
+      tone("sine", 170 * pitch, 55, 0.1, 0.8);
+      return 0.11;
     }
     if (kind === "hit") {
       // Hit confirm: a dry, tight tick with a little body, short enough to hear every round
@@ -579,6 +634,31 @@ export class AudioManager {
     const f = kind === "hurt" ? 85 : 350;
     tone("sine", f, Math.max(35, f * 0.3), duration, 0.1);
     return duration;
+  }
+}
+
+// Sounds every round's strike from the shot effects, which also arrive over the network, so
+// both teams' impacts are heard offline and online alike.
+export class ImpactTracker {
+  constructor() {
+    this.lastSeq = 0;
+  }
+  // `emit(kind, volume, source)` receives one cue per new effect.
+  update(effects, emit) {
+    let newest = this.lastSeq;
+    for (const e of effects.items) {
+      if (e.life <= 0 || !e.seq) continue;
+      // Sequence numbers only grow within a match; a much lower one means a new server.
+      if (e.seq < this.lastSeq - 200) this.lastSeq = newest = 0;
+      if (e.seq > this.lastSeq)
+        emit(e.kind === "impact" ? "impact" : "flesh", 0.7, {
+          x: e.x,
+          y: e.y,
+          z: e.z,
+        });
+      newest = Math.max(newest, e.seq);
+    }
+    this.lastSeq = newest;
   }
 }
 

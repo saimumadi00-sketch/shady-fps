@@ -38,7 +38,7 @@ function fakeAudio() {
       return { duration: length / 1000, getChannelData: () => new Float32Array(length) };
     }
   }
-  for (const t of ["Gain", "BiquadFilter", "DynamicsCompressor", "Convolver", "Oscillator", "BufferSource", "Panner"])
+  for (const t of ["Gain", "BiquadFilter", "DynamicsCompressor", "Convolver", "Oscillator", "BufferSource", "Panner", "WaveShaper"])
     Context.prototype["create" + t] = () => node(t);
   return { Context, nodes };
 }
@@ -65,6 +65,14 @@ test("the player's own cues still play when the world voice cap is full", () => 
     audio.play(kind, 0.5);
     assert.equal(audio.voices, before + 1, `${kind} was dropped`);
   }
+});
+test("audio the browser suspended mid-match is resumed by the next cue", () => {
+  const { audio } = setup();
+  let resumed = 0;
+  audio.context.state = "suspended";
+  audio.context.resume = () => (resumed++, Promise.resolve());
+  audio.play("shot", 1);
+  assert.equal(resumed, 1);
 });
 test("world cues are still capped so a big firefight cannot pile up sounds", () => {
   const { audio } = setup();

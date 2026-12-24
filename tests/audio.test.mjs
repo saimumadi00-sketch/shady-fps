@@ -6,6 +6,7 @@ import {
   CHOKE,
   reverbSend,
   FootstepTracker,
+  ImpactTracker,
   STRIDE,
   STEP_RANGE,
   SAMPLE_FILES,
@@ -198,6 +199,20 @@ test("every weapon's shot and reload stages map to a shipped recording", () => {
     assert.equal(sampleFor(kind), null);
 });
 
+test("rounds from either side thud on bodies, and a restarted server is heard again", () => {
+  const cues = [],
+    tracker = new ImpactTracker(),
+    emit = (kind) => cues.push(kind),
+    shot = (seq, kind) => ({
+      items: [{ seq, kind, life: 0.1, x: 1, y: 1, z: 1 }],
+    });
+  tracker.update(shot(900, "body"), emit);
+  tracker.update(shot(901, "head"), emit);
+  tracker.update(shot(3, "impact"), emit);
+  tracker.update({ items: [{ seq: 4, kind: "impact", life: 0 }] }, emit);
+  assert.deepEqual(cues, ["flesh", "flesh", "impact"]);
+});
+
 test("world hits sound at the impact point; an empty gun clicks dry", () => {
   const cues = [];
   const audio = {
@@ -209,7 +224,12 @@ test("world hits sound at the impact point; an empty gun clicks dry", () => {
   p.alive = true;
   p.cooldown = p.reload = 0;
   p.pitch = -1.2; // straight at the floor
+  const tracker = new ImpactTracker(),
+    emit = (kind, volume, source) => cues.push({ kind, source });
   g.weapons.fire(p);
+  tracker.update(g.effects, emit);
+  tracker.update(g.effects, emit);
+  assert.equal(cues.filter((c) => c.kind === "impact").length, 1, "heard once");
   const impact = cues.find((c) => c.kind === "impact");
   assert.ok(impact && impact.source, "impact is positioned");
   assert.ok(impact.source.y < p.y + p.eye);

@@ -966,13 +966,6 @@ export class WeaponController {
       o[1] + d[1] * 0.7 - drop,
       o[2] + d[2] * 0.7 + right[2] * side,
     );
-    // A round that strikes the world cracks off it, positioned at the point of impact.
-    if (!victim && length < w.range)
-      game.audio.play("impact", 0.35, a.weapon, {
-        x: o[0] + d[0] * length,
-        y: o[1] + d[1] * length,
-        z: o[2] + d[2] * length,
-      });
     // Falloff applies first, then the head multiplier.
     if (victim)
       game.damage.apply(
