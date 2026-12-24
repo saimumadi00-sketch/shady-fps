@@ -1,75 +1,44 @@
-// Draws the operator plate on a 2D canvas from the same box model the match renderer uses
-// (characters.js), with the class's real weapon (the Project A2B mesh) in the operator's hands
-// and the squad standing dimmed behind. Boxes and weapon triangles are projected in
-// perspective, back faces culled, painted far to near and flat-shaded by a key light from
-// the front left. Returns where the kit sits on screen, so call-outs can point at it.
+// Draws the operator plate on a 2D canvas from the same shapes the match renderer uses
+// (characters.js), with the class's real weapon mesh in the operator's hands, a cast shadow on
+// the ground and the squad standing behind. The canvas stays transparent around them, so the
+// lobby scene shows through. Shape and weapon triangles are projected in perspective, back
+// faces culled, painted far to near and flat-shaded by a warm key light from the front.
 import { drawCharacter } from "./characters.js";
 import { weaponMesh } from "./weapon-models.js";
-import { describe, a2bShapes } from "./a2b-guns.js";
+import { a2bShapes } from "./a2b-guns.js";
 import { shapeHelpers } from "./viewmodel-hands.js";
 import { LOADOUTS } from "./loadouts.js";
+import { SHAPES } from "./shapes.js";
 
-const LIGHT = norm([-0.45, 0.75, -0.5]);
+const LIGHT = norm([0.5, 0.75, -0.5]),
+  // The match renderer's daylight: cool from the sky, warm from the sun.
+  AMBIENT = [0.16, 0.2, 0.26],
+  SUN = [0.72, 0.62, 0.46],
+  AIR = [0.78, 0.8, 0.74];
 function norm(v) {
   const l = Math.hypot(...v) || 1;
   return v.map((x) => x / l);
 }
-const CUBE_FACES = [
-  [
-    [1, 0, 0],
-    [
-      [0.5, -0.5, -0.5],
-      [0.5, 0.5, -0.5],
-      [0.5, 0.5, 0.5],
-      [0.5, -0.5, 0.5],
-    ],
-  ],
-  [
-    [-1, 0, 0],
-    [
-      [-0.5, -0.5, 0.5],
-      [-0.5, 0.5, 0.5],
-      [-0.5, 0.5, -0.5],
-      [-0.5, -0.5, -0.5],
-    ],
-  ],
-  [
-    [0, 1, 0],
-    [
-      [-0.5, 0.5, -0.5],
-      [-0.5, 0.5, 0.5],
-      [0.5, 0.5, 0.5],
-      [0.5, 0.5, -0.5],
-    ],
-  ],
-  [
-    [0, -1, 0],
-    [
-      [-0.5, -0.5, 0.5],
-      [-0.5, -0.5, -0.5],
-      [0.5, -0.5, -0.5],
-      [0.5, -0.5, 0.5],
-    ],
-  ],
-  [
-    [0, 0, 1],
-    [
-      [0.5, -0.5, 0.5],
-      [0.5, 0.5, 0.5],
-      [-0.5, 0.5, 0.5],
-      [-0.5, -0.5, 0.5],
-    ],
-  ],
-  [
-    [0, 0, -1],
-    [
-      [-0.5, -0.5, -0.5],
-      [-0.5, 0.5, -0.5],
-      [0.5, 0.5, -0.5],
-      [0.5, -0.5, -0.5],
-    ],
-  ],
-];
+// Each shape as flat polygons { n, pts }: its fan triangles joined back up where they share a
+// plane, which leaves far fewer faces to sort and paint.
+const FACES = Object.fromEntries(
+  Object.entries(SHAPES).map(([name, data]) => {
+    const faces = [],
+      same = (p, q) => p.every((v, k) => Math.abs(v - q[k]) < 1e-5);
+    for (let i = 0; i < data.length; i += 18) {
+      const [a, b, c] = [0, 6, 12].map((o) => [
+          ...data.subarray(i + o, i + o + 3),
+        ]),
+        n = [...data.subarray(i + 3, i + 6)],
+        f = faces.at(-1);
+      const joins = f && same(f.n, n) && same(f.pts[0], a);
+      if (joins && same(f.pts.at(-1), b)) f.pts.push(c);
+      else if (joins && same(f.pts[1], c)) f.pts.splice(1, 0, b);
+      else faces.push({ n, pts: [a, b, c] });
+    }
+    return [name, faces];
+  }),
+);
 // Same rotation as the instanced vertex shader: yaw about Y, then pitch about X.
 function rotate(v, angle, pitch) {
   const c = Math.cos(angle),
@@ -108,18 +77,10 @@ function gunModel(index, finish, optic, classId) {
       n: [data[i + 3], data[i + 4], data[i + 5]],
       color: [data[i + 6], data[i + 7], data[i + 8]],
     });
-  const d = describe(index, optic),
-    shapes = a2bShapes(index, shapeHelpers),
+  const shapes = a2bShapes(index, shapeHelpers),
     grip = shapes.grip.top.map((v, k) => (v + shapes.grip.bottom[k]) / 2);
   const model = {
     tris,
-    // Kit points in the gun's own frame: sight, muzzle, receiver and stock.
-    points: {
-      sight: local(d.aim),
-      muzzle: local(d.muzzle),
-      weapon: [0, -0.045, 0.02],
-      finish: [0.02, -0.02, (max[2] - centre[2]) * GUN_SCALE * 0.62],
-    },
     // Where the hands go: the middle of the pistol grip, and just under the handguard where
     // the first-person support hand sits.
     holdPoints: {
@@ -127,14 +88,18 @@ function gunModel(index, finish, optic, classId) {
       // A pistol has no handguard: the support hand cups the base of the grip instead.
       support: shapes.handguard
         ? local([0, shapes.handguard.bottom - 0.03, shapes.supportZ])
-        : local([0, shapes.grip.bottom[1] - 0.02, shapes.grip.bottom[2] - 0.03]),
+        : local([
+            0,
+            shapes.grip.bottom[1] - 0.02,
+            shapes.grip.bottom[2] - 0.03,
+          ]),
     },
   };
   GUNS.set(key, model);
   return model;
 }
 
-// Collect one character's boxes and its held-gun pose (the signature placeholder box).
+// Collect one character's shapes and its held-gun pose (the signature placeholder box).
 function character(
   classId,
   { x = 0, z = 0, yaw = 0, team = 0, id, holdPoints },
@@ -142,12 +107,12 @@ function character(
   const boxes = [];
   let hold = null;
   drawCharacter(
-    (bx, by, bz, w, h, d, color, angle = 0, pitch = 0) => {
+    (bx, by, bz, w, h, d, color, angle = 0, pitch = 0, shape = "box") => {
       if (w === 0.13 && h === 0.13 && d === 0.65) {
         hold = { c: [bx, by, bz], angle, pitch };
         return;
       }
-      boxes.push({ x: bx, y: by, z: bz, w, h, d, color, angle, pitch });
+      boxes.push({ x: bx, y: by, z: bz, w, h, d, color, angle, pitch, shape });
     },
     {
       x,
@@ -169,10 +134,21 @@ function character(
   return { boxes, hold };
 }
 
+// Squadmates stand back and to the sides, turned a little toward the operator: x, z, yaw.
+const SLOTS = [
+  [1.55, 3.6, -0.3],
+  [-1.3, 4.3, 0.35],
+  [2.7, 6.4, -0.4],
+];
+// A thousand small polygons draw many times faster on the processor than through a canvas on
+// the graphics card, and nothing is repainted until the figure turns.
+const CPU = { willReadFrequently: true };
+// The squad never moves, so it is painted once per arrangement and copied after that.
+const squadLayer = { key: "", canvas: null };
+
 // `view`: "full" frames the whole body, "portrait" the head and shoulders.
-// `frameX` places the operator across the canvas (0-1). `squad` lists class ids standing
-// behind, drawn dimmed. Returns { anchors } in canvas pixels for sight, muzzle, weapon,
-// finish and sidearm.
+// `frameX` places the operator across the canvas (0-1). `squad` lists the class ids standing
+// behind.
 export function drawOperator(
   canvas,
   classId,
@@ -187,17 +163,48 @@ export function drawOperator(
     squad = [],
   } = {},
 ) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return { anchors: {} };
+  const ctx = canvas.getContext("2d", CPU);
+  if (!ctx) return;
   const W = canvas.width,
     H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-  const portrait = view === "portrait",
-    eyeY = portrait ? 1.47 : 0.98,
+  const stage = { W, H, frameX, portrait: view === "portrait" };
+  if (squad.length) {
+    const key = [W, H, frameX, team, finish, ...squad].join();
+    if (squadLayer.key !== key) {
+      const layer = (squadLayer.canvas ??= document.createElement("canvas"));
+      layer.width = W;
+      layer.height = H;
+      paint(
+        layer.getContext("2d", CPU),
+        stage,
+        squad.slice(0, SLOTS.length).map((id, i) => {
+          const [x, z, turn] = SLOTS[i];
+          return figure(id, { x, z, yaw: turn, team, finish });
+        }),
+        0.12,
+      );
+      squadLayer.key = key;
+    }
+    ctx.drawImage(squadLayer.canvas, 0, 0);
+  }
+  paint(ctx, stage, [figure(classId, { yaw, team, weapon, finish, optic })], 0);
+}
+function figure(
+  id,
+  { weapon = LOADOUTS[id]?.primary ?? 0, finish, optic = "iron", ...stance },
+) {
+  const gun = gunModel(weapon, finish, optic, id);
+  return { gun, ...character(id, { ...stance, holdPoints: gun.holdPoints }) };
+}
+
+// Paint figures onto one stage; `haze` (0-1) fades them toward the air behind.
+function paint(ctx, { W, H, frameX, portrait }, figures, haze) {
+  const eyeY = portrait ? 1.6 : 0.98,
     dist = portrait ? 2.2 : 5.2,
     // Full view: the operator stands about 0.84 of the canvas height, feet near the bottom.
-    focal = portrait ? 3.5 * Math.min(W, H * 0.62) : 2.4 * H,
-    horizon = H * (portrait ? 0.58 : 0.5);
+    focal = portrait ? 3.9 * Math.min(W, H) : 2.4 * H,
+    horizon = H * 0.5;
   const project = (p) => {
     const z = p[2] + dist;
     return [
@@ -206,48 +213,68 @@ export function drawOperator(
     ];
   };
   const faces = [];
-  const shade = (n, color, dim) => {
-    const light =
-      0.42 +
-      0.5 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]) +
-      0.12 * Math.max(0, n[1]);
-    // Squadmates recede into the plate: mixed toward its olive-black ground.
-    const ground = [0.043, 0.055, 0.047];
+  const shadow = new Path2D();
+  const shade = (n, color) => {
+    const sun = Math.max(
+        0,
+        n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2],
+      ),
+      sky = 0.5 + 0.5 * n[1];
     return `rgb(${color
       .map((c, k) => {
-        const lit = Math.min(1, c * light);
-        return Math.round((lit * (1 - dim) + ground[k] * dim) * 255);
+        const lit = Math.min(1, c * (0.4 + AMBIENT[k] * sky + SUN[k] * sun));
+        return Math.round((lit * (1 - haze) + AIR[k] * haze) * 255);
       })
       .join(",")})`;
   };
-  const addFace = (pts, n, color, dim) => {
+  const addFace = (pts, n, color, nearer = 0) => {
+    // Faces turned to the sun also throw the shadow: slide each corner down the light to y = 0.
+    if (!portrait && n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2] > 0) {
+      const cast = pts.map(([x, y, z]) => {
+        const t = y / LIGHT[1];
+        return project([x - LIGHT[0] * t, 0, z - LIGHT[2] * t]);
+      });
+      // One winding for every polygon, so overlaps fill as a single flat shape.
+      const [a, b, c] = cast;
+      const area =
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      if (area < 0) cast.reverse();
+      // Specks are lost inside the shape anyway.
+      if (Math.abs(area) > 5) {
+        shadow.moveTo(...cast[0]);
+        for (let i = 1; i < cast.length; i++) shadow.lineTo(...cast[i]);
+        shadow.closePath();
+      }
+    }
     const centre = pts
       .reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0])
       .map((v) => v / pts.length);
     const toCam = [-centre[0], eyeY - centre[1], -dist - centre[2]];
     if (n[0] * toCam[0] + n[1] * toCam[1] + n[2] * toCam[2] <= 0) return;
     faces.push({
-      depth: Math.hypot(...toCam),
+      depth: Math.hypot(...toCam) - nearer,
       pts: pts.map(project),
-      fill: shade(n, color, dim),
+      fill: shade(n, color),
     });
   };
-  const addBoxes = (boxes, dim) => {
+  const addBoxes = (boxes) => {
     for (const b of boxes) {
-      if (b.h < 0.02) continue; // ground shadow plate
-      for (const [n, corners] of CUBE_FACES)
+      // Thin details (eyes, lenses, team panels) lie on a surface: paint them after it.
+      const nearer = Math.min(b.w, b.h, b.d) < 0.019 ? 0.05 : 0;
+      for (const { n, pts } of FACES[b.shape])
         addFace(
-          corners.map((c) => {
+          pts.map((p) => {
             const r = rotate(
-              [c[0] * b.w, c[1] * b.h, c[2] * b.d],
+              [p[0] * b.w, p[1] * b.h, p[2] * b.d],
               b.angle,
               b.pitch,
             );
             return [r[0] + b.x, r[1] + b.y, r[2] + b.z];
           }),
-          rotate(n, b.angle, b.pitch),
+          // Normals scale by the inverse of the size, as in the vertex shader.
+          rotate(norm([n[0] / b.w, n[1] / b.h, n[2] / b.d]), b.angle, b.pitch),
           b.color,
-          dim,
+          nearer,
         );
     }
   };
@@ -255,52 +282,20 @@ export function drawOperator(
     const r = rotate(p, hold.angle, hold.pitch);
     return [r[0] + hold.c[0], r[1] + hold.c[1], r[2] + hold.c[2]];
   };
-  const addGun = (hold, model, dim) => {
+  const addGun = (hold, model) => {
     for (const t of model.tris)
       addFace(
         t.pts.map((p) => place(hold, p)),
         rotate(t.n, hold.angle, hold.pitch),
         t.color,
-        dim,
       );
   };
-  // Squadmates stand back and to the sides, turned a little toward the operator.
-  const SLOTS = [
-    [-1.55, 3.4, 0.3],
-    [-0.35, 4.6, 0.1],
-    [1.25, 4.1, -0.25],
-  ];
-  squad.slice(0, SLOTS.length).forEach((id, i) => {
-    const [x, z, turn] = SLOTS[i];
-    const gun = gunModel(LOADOUTS[id]?.primary ?? 0, finish, "iron", id);
-    const mate = character(id, {
-      x,
-      z,
-      yaw: turn,
-      team,
-      holdPoints: gun.holdPoints,
-    });
-    addBoxes(mate.boxes, 0.72);
-    if (mate.hold) addGun(mate.hold, gun, 0.72);
-  });
-  const model = gunModel(weapon, finish, optic, classId);
-  const op = character(classId, { yaw, team, holdPoints: model.holdPoints });
-  addBoxes(op.boxes, 0);
-  const anchors = {};
-  if (op.hold) {
-    addGun(op.hold, model, 0);
-    for (const [name, p] of Object.entries(model.points))
-      anchors[name] = project(place(op.hold, p));
+  for (const { boxes, hold, gun } of figures) {
+    addBoxes(boxes);
+    if (hold) addGun(hold, gun);
   }
-  // The pistol rides on the right thigh.
-  const c = Math.cos(yaw),
-    s = Math.sin(yaw),
-    hip = [0.27, 0.69, 0.02];
-  anchors.sidearm = project([
-    c * hip[0] - s * hip[2],
-    hip[1],
-    s * hip[0] + c * hip[2],
-  ]);
+  ctx.fillStyle = `rgba(18,24,38,${0.55 * (1 - haze)})`;
+  ctx.fill(shadow);
   faces.sort((a, b) => b.depth - a.depth);
   for (const f of faces) {
     ctx.beginPath();
@@ -314,5 +309,4 @@ export function drawOperator(
     ctx.lineWidth = 0.6;
     ctx.stroke();
   }
-  return { anchors };
 }

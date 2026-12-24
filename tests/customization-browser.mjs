@@ -67,6 +67,19 @@ try {
   await page.screenshot({ path: "artifacts/weapon-ads.png" });
   await page.mouse.up({ button: "right" });
   assert.deepEqual(errors, []);
+  // The lobby backdrop is painted, and a map card loads that map behind the menu.
+  await page.evaluate(() => __arena.pause());
+  await page.click("#back");
+  await page.waitForSelector("#lobbyScene.ready", { state: "attached" });
+  await page.click("#tab-mission");
+  assert.equal(await page.locator(".map-card").count(), 6);
+  await page.click(".map-card:has-text('Quarry')");
+  await page.waitForFunction(() => window.__arena?.game.mapId === "quarry");
+  assert.equal(
+    await page.locator(".map-card[aria-pressed=true] b").textContent(),
+    "Quarry",
+  );
+  assert.deepEqual(errors, []);
   await page.close();
   const mobile = await browser.newPage({
     viewport: { width: 844, height: 390 },

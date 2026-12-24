@@ -3,7 +3,7 @@
    reserved for the thing you act on (Deploy, the selected operator, the live tab). Team colours
    (cyan and ember) appear only on team data. Display type is Barlow Condensed, set large and
    uppercase for names, scores and actions; everything you read is Barlow in sentence case.
-   Over the 3D scene the HUD has no boxes: figures sit on soft corner shade with a tight shadow. */
+   The menu and dialogs swap the greys for ink blue and cream (see .overlay). */
 @font-face {
   font-family: "Barlow";
   src: url("./assets/fonts/barlow-latin-400-normal.woff2") format("woff2");
@@ -168,7 +168,7 @@ input:not([type]) {
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: 2px;
-  background: #0f1316;
+  background: var(--field, #0f1316);
   font-weight: 500;
 }
 select {
@@ -224,11 +224,12 @@ progress {
   color: var(--ash);
   cursor: progress;
 }
+/* Its corners are clipped, so focus is drawn inside. */
 .primary:focus-visible {
-  outline-offset: 4px;
+  outline: 3px solid var(--signal-ink);
+  outline-offset: -8px;
 }
-.secondary-button,
-.hud-button {
+.secondary-button {
   min-height: 40px;
   padding: 0 18px;
   border: 1px solid var(--line-strong);
@@ -236,8 +237,7 @@ progress {
   background: transparent;
   font-weight: 600;
 }
-.secondary-button:hover,
-.hud-button:hover {
+.secondary-button:hover {
   border-color: var(--bone);
   background: rgba(255, 255, 255, 0.07);
 }
@@ -271,8 +271,19 @@ progress {
   color: var(--bone);
 }
 
-/* ---------- Overlays ---------- */
+/* ---------- Overlays ----------
+   The front end and the dialogs are cut from flat ink-blue planes over the low-poly scene,
+   with cream for whatever is selected and one marigold action. */
 .overlay {
+  --carbon: #0e1b24;
+  --panel: #12222d;
+  --panel-raised: #1f3542;
+  --bone: #f8f0de;
+  --ash: #c3ced0;
+  --smoke: #9fb0b6;
+  --field: #0c1820;
+  --line: rgba(214, 232, 236, 0.13);
+  --line-strong: rgba(214, 232, 236, 0.34);
   position: absolute;
   inset: 0;
   z-index: 20;
@@ -280,12 +291,13 @@ progress {
   place-items: center;
   padding: 24px;
   overflow: auto;
-  background: rgba(7, 9, 10, 0.8);
+  color: var(--bone);
+  background: rgba(10, 21, 29, 0.74);
 }
 
 /* ---------- Front end ----------
-   Top bar, then roster | operator stage | loadout, then the deploy bar. The operator stands
-   in front of their own name, set as large as the stage allows. */
+   The selected map fills the screen. Over it: the top bar, then roster | operator | weapon
+   panel, then the deploy bar. */
 .overlay.setup {
   display: grid;
   grid-template-rows: var(--bar) minmax(0, 1fr);
@@ -293,29 +305,43 @@ progress {
   place-items: stretch;
   padding: 0;
   overflow: hidden;
-  background:
-    radial-gradient(
-      ellipse 62% 70% at 46% 38%,
-      rgba(255, 255, 255, 0.075),
-      transparent 70%
-    ),
-    linear-gradient(180deg, #111518, var(--carbon) 58%);
+  /* The scene's sky and ground, until the scene itself is drawn. */
+  background: linear-gradient(
+    #5b98bd 0 14%,
+    #7fabc0 14% 24%,
+    #a2bdbd 24% 33%,
+    #c8c9b4 33% 41%,
+    #ecd3a8 41% 50%,
+    #8d8272 50%
+  );
 }
-.bar {
-  border-bottom: 1px solid var(--line);
-  background: rgba(11, 13, 15, 0.86);
+#lobbyScene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+#lobbyScene.ready {
+  opacity: 1;
+}
+.bar,
+.setup-page {
+  position: relative;
 }
 .bar-inner {
   display: flex;
   align-items: stretch;
-  gap: 36px;
   height: 100%;
-  padding: 0 28px;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 0 18px 0 24px;
+  background: var(--panel);
   color: var(--bone);
   text-decoration: none;
   font-family: var(--display);
@@ -332,27 +358,18 @@ progress {
   stroke-width: 2.4;
   stroke-linecap: square;
 }
-.brand .scope {
-  margin-left: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--line-strong);
-  font-family: "Barlow", sans-serif;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ash);
-}
 /* Operator, Mission and Settings are the main navigation, so they sit beside the name. */
 .ops-tabs {
   order: 2;
   display: flex;
   align-items: stretch;
-  gap: 4px;
+  padding: 0 40px 0 14px;
+  background: var(--panel);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
 }
 .ops-tabs button {
   position: relative;
-  padding: 0 16px;
+  padding: 0 18px;
   border: 0;
   background: none;
   color: var(--ash);
@@ -364,6 +381,7 @@ progress {
 }
 .ops-tabs button:hover {
   color: var(--bone);
+  background: var(--panel-raised);
 }
 .ops-tabs button[aria-selected="true"] {
   color: var(--bone);
@@ -371,10 +389,10 @@ progress {
 .ops-tabs button[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 18px;
+  right: 18px;
   bottom: 0;
-  height: 3px;
+  height: 4px;
   background: var(--signal);
 }
 /* Offline or private room: a two-way switch at the far right. */
@@ -383,29 +401,40 @@ progress {
   display: flex;
   align-items: center;
   margin-left: auto;
+  padding: 0 24px 0 48px;
+  background: var(--panel);
+  clip-path: polygon(28px 0, 100% 0, 100% 100%, 0 100%);
 }
 .bar nav a {
   display: grid;
   place-items: center;
   min-height: 34px;
   padding: 0 14px;
-  border: 1px solid var(--line-strong);
   color: var(--ash);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
-}
-.bar nav a + a {
-  border-left: 0;
 }
 .bar nav a:hover {
   color: var(--bone);
+  background: var(--panel-raised);
 }
 .bar nav a[aria-current="page"] {
   background: var(--bone);
-  border-color: var(--bone);
-  color: var(--carbon);
-  font-weight: 600;
+  color: var(--panel);
+}
+/* Slanted planes clip whatever leaves them, so focus is drawn inside. */
+.ops-tabs button:focus-visible,
+.bar nav a:focus-visible,
+.op-card:focus-visible,
+.map-card:focus-visible,
+#operatorStage:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: -5px;
+}
+.bar nav a[aria-current="page"]:focus-visible,
+.op-card[aria-checked="true"]:focus-visible {
+  outline-color: var(--panel);
 }
 .setup-page {
   display: grid;
@@ -415,104 +444,128 @@ progress {
 .ops {
   position: relative;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 284px minmax(0, 1fr);
   min-height: 0;
 }
 
-/* ---- Roster: one row per operator; the chosen one carries the signal bar. */
+/* ---- Roster: a portrait card per operator; the chosen one turns cream and steps forward. */
 .ops-roster {
   grid-column: 1;
   grid-row: 1;
-  display: flex;
-  flex-direction: column;
   min-height: 0;
-  padding: 22px 0 22px 28px;
+  padding: 18px 0 18px 24px;
   overflow: auto;
-}
-.ops-roster h2 {
-  margin-bottom: 10px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--smoke);
 }
 .op-list {
   display: grid;
-  gap: 6px;
+  gap: 8px;
+  height: 100%;
+  max-height: 540px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
 }
 .op-card {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 8px;
-  padding: 12px 14px 12px 18px;
+  grid-template-columns: 98px 1fr auto;
+  grid-template-rows: 1fr auto auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  min-height: 0;
+  margin-right: 14px;
+  padding: 0 20px 0 0;
   border: 0;
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--panel);
   text-align: left;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  transition: margin-right 0.16s ease-out;
 }
-.op-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--line-strong);
+/* Each portrait stands on its own two flat planes of colour. */
+.op-card canvas {
+  grid-row: 1 / -1;
+  width: 98px;
+  height: 100%;
+  object-fit: cover;
+  background: linear-gradient(112deg, var(--tint) 56%, var(--tint-low) 56.5%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+.op-card[data-class="assault"] {
+  --tint: #d9a441;
+  --tint-low: #c08a2f;
+}
+.op-card[data-class="engineer"] {
+  --tint: #d8795a;
+  --tint-low: #bd6347;
+}
+.op-card[data-class="support"] {
+  --tint: #7fb0c4;
+  --tint-low: #6798ae;
+}
+.op-card[data-class="recon"] {
+  --tint: #5f9a7c;
+  --tint-low: #4c8468;
+}
+.op-card strong,
+.op-card span,
+.op-card small {
+  grid-column: 2 / -1;
 }
 .op-card strong {
-  grid-column: 1;
-  font-family: var(--display);
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 28px;
-  letter-spacing: 0.03em;
-  color: var(--ash);
-}
-.op-card span {
-  grid-column: 1;
-  margin-top: 2px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ash);
-}
-.op-card small {
-  grid-column: 1;
-  font-size: 13px;
-  color: var(--smoke);
-}
-.op-card kbd {
   grid-column: 2;
   grid-row: 1;
-  align-self: start;
+  align-self: end;
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 30px;
+  letter-spacing: 0.03em;
+}
+.op-card span {
+  grid-row: 2;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.op-card small {
+  grid-row: 3;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--ash);
+}
+.op-card kbd {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: end;
+  margin-bottom: 3px;
   min-width: 22px;
-  padding: 0 6px;
   border: 1px solid var(--line-strong);
   font:
-    500 12px/20px "Barlow",
+    600 13px/20px "Barlow",
     sans-serif;
   text-align: center;
-  color: var(--smoke);
+  color: var(--ash);
 }
 .op-card:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-.op-card:hover strong {
-  color: var(--bone);
+  background: var(--panel-raised);
 }
 .op-card[aria-checked="true"] {
-  background: rgba(255, 255, 255, 0.1);
+  margin-right: 0;
+  background: var(--bone);
+  color: var(--panel);
 }
-.op-card[aria-checked="true"]::before {
-  width: 5px;
-  background: var(--signal);
+.op-card[aria-checked="true"] small {
+  color: #46565e;
 }
-.op-card[aria-checked="true"] strong,
-.op-card[aria-checked="true"] span {
-  color: var(--bone);
+.op-card[aria-checked="true"] kbd {
+  border-color: rgba(18, 34, 45, 0.45);
+  color: var(--panel);
 }
 .op-card:disabled {
-  opacity: 0.4;
+  opacity: 0.55;
   cursor: default;
 }
 
-/* ---- Stage: the operator in front of their name, loadout to the right. */
+/* ---- Stage: the operator in the scene, weapon panel to the right. */
 .plate {
   position: relative;
   grid-column: 2;
@@ -532,137 +585,136 @@ progress {
 #operatorStage:active {
   cursor: grabbing;
 }
-/* The leader lines of the old plate are not part of this design. */
+/* Unused by this design; the element stays for scripts that look it up. */
 .leaders {
   display: none;
 }
 .dossier {
   position: absolute;
-  inset: 0 392px 0 0;
-  z-index: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 10px 0 26px 36px;
+  left: 4px;
+  bottom: 18px;
+  z-index: 2;
+  max-width: 264px;
+  padding: 12px 38px 14px 20px;
+  background: var(--panel);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
   pointer-events: none;
 }
-/* The signature of the screen: the codename as a backdrop the figure stands in front of. */
 .op-name {
   font-family: var(--display);
-  font-size: clamp(120px, 25vh, 300px);
+  font-size: 64px;
   font-weight: 700;
-  line-height: 0.86;
-  letter-spacing: -0.01em;
+  line-height: 54px;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   white-space: nowrap;
-  color: rgba(241, 242, 238, 0.14);
 }
 .op-role {
-  margin-top: auto;
-  font-family: var(--display);
-  font-size: 26px;
+  margin-top: 4px;
   font-weight: 600;
-  line-height: 28px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--signal);
 }
 .op-brief {
-  max-width: 34ch;
-  margin-top: 6px;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 19px;
   color: var(--ash);
 }
 .callouts {
   position: absolute;
-  inset: 0 0 0 auto;
+  top: 18px;
+  right: 24px;
   z-index: 2;
-  width: 392px;
-  display: flex;
-  flex-direction: column;
-  padding: 22px 28px 22px 24px;
+  width: 356px;
+  max-height: calc(100% - 36px);
+  padding: 18px 20px 6px;
   overflow: auto;
-  border-left: 1px solid var(--line);
-  background: linear-gradient(
-    90deg,
-    rgba(11, 13, 15, 0.55),
-    rgba(11, 13, 15, 0.9)
-  );
+  background: var(--panel);
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%, 0 18px);
 }
 .callout {
-  padding: 14px 0;
+  padding: 11px 0;
   border-top: 1px solid var(--line);
 }
 .callout-weapon {
-  order: -2;
   padding-top: 0;
   border-top: 0;
 }
-.callout[data-anchor="muzzle"] {
-  order: -1;
+/* Sight and finish side by side, the sidearm on one line below. */
+.callout-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
-.callout-row,
-.callout-row > label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-.callout-row > label {
-  flex: 1;
-  font-weight: 500;
-}
-.callout-row select {
-  width: 190px;
-  flex: none;
-}
-.callout-tag {
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--smoke);
-}
-.callout-label {
-  font-weight: 500;
-}
-#sidearmInfo {
+.callout-pair label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--ash);
 }
+.callout-pair select {
+  padding: 0 26px 0 9px;
+  background-position: right 9px center;
+  font-size: 14px;
+  color: var(--bone);
+}
+.callout-tag {
+  font-size: 13px;
+  font-weight: 400;
+}
+.callout-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+}
+#sidearmInfo {
+  font-weight: 600;
+}
+/* The gun is dark, so it lies on pale planes. */
 #weaponPreview {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 12 / 5;
-  margin-top: 10px;
+  aspect-ratio: 5 / 2;
+  max-height: 15vh;
+  object-fit: contain;
+  margin-top: 8px;
   background: linear-gradient(
-    rgba(255, 255, 255, 0.05),
-    rgba(255, 255, 255, 0.015)
+    112deg,
+    #dfe2d2 34%,
+    #cbd5cd 34.4% 72%,
+    #b6c7c6 72.4%
   );
 }
 .weapon-info {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 19px;
   color: var(--ash);
 }
-/* Ratings: a thin track per quality, filled in bone; the bars compare guns, so no colour. */
+/* Ratings: a solid track per quality; the bars compare guns, so no colour coding. */
 .ratings {
   display: grid;
-  grid-template-columns: 84px 1fr;
-  gap: 9px 14px;
+  grid-template-columns: 76px 1fr;
+  gap: 5px 12px;
   align-items: center;
-  margin-top: 10px;
+  margin-top: 6px;
   font-size: 14px;
+  line-height: 18px;
   color: var(--ash);
 }
 .ratings dd {
-  height: 4px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 8px;
+  background: var(--panel-raised);
 }
 .ratings dd i {
   display: block;
-  width: calc(var(--v) * 100%);
+  width: 100%;
   height: 100%;
   background: var(--bone);
+  transform: scaleX(var(--v));
+  transform-origin: 0 50%;
 }
 
 /* ---- Mission and Settings open over the stage, beside the roster. */
@@ -672,18 +724,23 @@ progress {
   grid-row: 1;
   z-index: 5;
   min-height: 0;
-  padding: 26px 36px 30px;
+  margin: 18px 24px 18px 4px;
+  padding: 22px 26px 24px;
   overflow: auto;
-  border-left: 1px solid var(--line);
-  background: var(--carbon);
+  background: var(--panel);
+  animation: arrive 0.18s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
 }
 #closeDrawer {
-  margin-top: 22px;
+  margin-top: 20px;
 }
-.ops-tab-panel h3,
 .set-group > h3,
 .room h3 {
-  margin-bottom: 12px;
   font-family: var(--display);
   font-size: 24px;
   font-weight: 600;
@@ -691,44 +748,99 @@ progress {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-#panel-mission {
+.mission-brief {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr);
-  gap: 8px 36px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(270px, 1fr);
+  gap: 28px;
+}
+.mission-brief > div {
+  display: grid;
+  gap: 8px;
   align-content: start;
 }
-#panel-mission .map-art {
-  grid-column: 1;
-  grid-row: 1 / span 5;
+/* Pick a map by what it looks like; the drawing below shows how it plays. */
+.map-picker {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
 }
-#panel-mission > :not(.map-art) {
-  grid-column: 2;
+.map-card {
+  display: grid;
+  padding: 0 0 8px;
+  border: 0;
+  background: var(--panel-raised);
+  text-align: left;
+}
+.map-card canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(#7fabc0 0 30%, #ecd3a8 30% 52%, #8d8272 52%);
+}
+.map-card b,
+.map-card span {
+  padding: 0 10px;
+}
+.map-card b {
+  margin-top: 6px;
+  font-family: var(--display);
+  font-size: 20px;
+  line-height: 22px;
+  letter-spacing: 0.03em;
+}
+.map-card span {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--ash);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-card:hover:not(:disabled) {
+  background: #2c4757;
+}
+.map-card[aria-pressed="true"],
+.map-card[aria-pressed="true"]:hover {
+  background: var(--bone);
+  color: var(--panel);
+}
+.map-card[aria-pressed="true"] span {
+  color: #46565e;
+}
+.map-card:disabled {
+  cursor: default;
+}
+.map-card:disabled:not([aria-pressed="true"]) {
+  opacity: 0.5;
 }
 .map-art svg {
   display: block;
   width: 100%;
   height: auto;
-  background: #0f1316;
-  border: 1px solid var(--line);
+  max-height: max(240px, calc(100vh - 560px));
+  background: var(--field);
 }
 .map-art .floor {
-  fill: #171c20;
+  fill: #28434f;
 }
 .map-art .grid line {
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: rgba(214, 232, 236, 0.13);
   stroke-width: 0.08;
 }
-.map-art .grid-label text,
-.map-art g.grid-label text {
+.map-art .grid-label text {
   fill: var(--smoke);
   font-size: 1.5px;
   font-weight: 500;
 }
 .map-art .solid {
-  fill: #59636b;
+  fill: #e6dcc3;
 }
 .map-art .crate {
-  fill: #8d8a78;
+  fill: #b09a6c;
 }
 .map-art rect.team-a {
   fill: var(--team);
@@ -745,7 +857,11 @@ progress {
   fill: var(--team);
 }
 .map-art text.team-b {
-  fill: var(--enemy);
+  fill: var(--enemy-text);
+}
+/* The Outpost drawing carries its own dark floor; match the other maps. */
+.map-art g[fill="#2a2a2a"] {
+  fill: #4b6a76;
 }
 .map-art figcaption {
   display: flex;
@@ -767,29 +883,27 @@ progress {
 }
 .map-tagline {
   font-family: var(--display);
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 700;
-  line-height: 34px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  line-height: 30px;
+  letter-spacing: 0.01em;
 }
 #briefDescription {
-  max-width: 44ch;
+  max-width: 48ch;
   color: var(--ash);
 }
 .rule-fields {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 .room {
   display: grid;
   gap: 12px;
-  margin-bottom: 18px;
-  padding: 18px;
-  border-left: 3px solid var(--signal);
-  background: var(--panel);
+  margin-bottom: 12px;
+  padding: 16px 18px 18px;
+  background: var(--panel-raised);
 }
-.room h3 {
-  margin: 0;
+.room .button-row:not(:has(> :not([hidden]))) {
+  display: none;
 }
 .room p {
   font-size: 14px;
@@ -802,8 +916,8 @@ progress {
 /* Settings: groups side by side, each a short column of plain rows. */
 .settings-panel {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 28px 40px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 28px 36px;
 }
 .set-group {
   display: grid;
@@ -811,9 +925,8 @@ progress {
   align-content: start;
 }
 .set-group > h3 {
-  margin: 0;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
 }
 .set-range {
   display: grid;
@@ -858,6 +971,23 @@ progress {
 .keys-group {
   grid-column: 1 / -1;
 }
+/* Wide enough for three columns: the two short groups share the first. */
+@media (min-width: 1000px) {
+  .settings-panel {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+  .set-group:nth-child(1),
+  .set-group:nth-child(2) {
+    grid-column: 1;
+  }
+  .set-group:nth-child(3) {
+    grid-area: 1 / 2 / span 2;
+  }
+  .set-group:nth-child(4) {
+    grid-area: 1 / 3 / span 2;
+  }
+}
 .keybinds {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -876,7 +1006,7 @@ progress {
   padding: 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 2px;
-  background: #0f1316;
+  background: var(--field);
   font-size: 13px;
   font-weight: 600;
 }
@@ -894,74 +1024,102 @@ progress {
 .sight-picture {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  width: 200px;
-  margin-top: 26px;
-  padding: 22px 0 12px;
-  background: linear-gradient(#8fa3a6, #a9a48b);
+  padding: 14px 0;
+  background: linear-gradient(#7fabc0 58%, #a99b80 58.5%);
   font-size: 13px;
+  font-weight: 600;
   color: var(--carbon);
 }
 
 /* ---- Deploy bar: where you are going, the rules, and the one action. */
 .deploy-bar {
   display: grid;
-  grid-template-columns: minmax(170px, 1fr) minmax(0, 560px) auto auto;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 500px) auto auto;
   align-items: center;
-  gap: 28px;
-  padding: 14px 28px;
-  border-top: 1px solid var(--line);
-  background: rgba(11, 13, 15, 0.92);
+  gap: 26px;
+  min-height: 92px;
+  padding-left: 24px;
+  background: var(--panel);
+}
+.op-title h1 {
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.op-title small {
+  display: block;
+  font:
+    600 14px/18px "Barlow",
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .summary {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 17px;
   color: var(--ash);
 }
 .strip-fields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.35fr 1.1fr 0.9fr;
   gap: 12px;
+}
+/* Conquest has one arena, so its mode takes the map's room. */
+.strip-fields:has(#matchMapField[hidden]) {
+  grid-template-columns: 2.45fr 0.9fr;
 }
 .rules {
   display: flex;
-  gap: 26px;
+  gap: 22px;
 }
 .rules div {
   display: grid;
 }
 .rules span {
   font-size: 13px;
-  color: var(--smoke);
+  color: var(--ash);
 }
 .rules b {
   font-family: var(--display);
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 700;
-  line-height: 34px;
+  line-height: 32px;
 }
+/* Deploy fills the corner of the screen, cut to the same slant as the other planes. */
 #play {
-  min-width: 236px;
-  min-height: 64px;
-  font-size: 34px;
+  align-self: stretch;
+  min-width: 270px;
+  padding: 0 40px 0 60px;
+  font-size: 40px;
+  clip-path: polygon(34px 0, 100% 0, 100% 100%, 0 100%);
+}
+#play:disabled {
+  font-size: 26px;
 }
 
 /* ---------- Dialogs: pause, results, rotate, start-up failure ---------- */
 .dialog {
   position: relative;
   width: min(760px, 100%);
-  padding: 30px 34px 32px 38px;
+  padding: 0 30px 30px;
   background: var(--panel);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 26px) 0,
+    100% 26px,
+    100% 100%,
+    26px 100%,
+    0 calc(100% - 26px)
+  );
 }
-.dialog::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 5px;
-  background: var(--signal);
-}
+/* The heading sits on its own plane across the top. */
 .dialog h2 {
+  margin: 0 -30px;
+  padding: 18px 30px 14px;
+  background: var(--panel-raised);
   font-family: var(--display);
   font-size: 56px;
   font-weight: 700;
@@ -969,38 +1127,62 @@ progress {
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
+#end[data-winner] h2 {
+  background: var(--bone);
+  color: var(--panel);
+}
+#end[data-winner="0"] h2 {
+  background: var(--team);
+}
+#end[data-winner="1"] h2 {
+  background: var(--enemy);
+}
 .dialog p {
-  margin-top: 8px;
+  margin-top: 12px;
   color: var(--ash);
 }
 .dialog .weapon-choice {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 .dialog .primary {
-  margin: 26px 12px 0 0;
+  margin: 24px 12px 0 0;
 }
 .dialog .secondary-button {
   min-height: 56px;
-  margin-top: 26px;
+  margin-top: 24px;
   vertical-align: top;
 }
+/* Two columns under one heading. */
 #pause .dialog {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 36px;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 0 34px;
+}
+.pause-main {
+  display: contents;
+}
+#pause h2,
+#pauseReason {
+  grid-column: 1 / -1;
+}
+.pause-main > .weapon-choice,
+.pause-main > .weapon-info {
+  grid-column: 1;
+}
+.pause-tuning {
+  grid-column: 2;
+  grid-row: 3 / span 2;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  margin-top: 16px;
 }
 #pause .dialog > button {
-  grid-column: auto;
   justify-self: start;
 }
 #pause .dialog > .primary {
   grid-column: 1;
-}
-.pause-tuning {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-  padding-top: 6px;
 }
 .dialog label.range {
   display: grid;
@@ -1016,14 +1198,14 @@ progress {
   color: var(--ash);
 }
 #finalScore {
-  margin-top: 4px;
+  margin-top: 14px;
   font-family: var(--display);
   font-size: 88px;
   font-weight: 700;
-  line-height: 84px;
+  line-height: 76px;
 }
 #roster {
-  margin-top: 18px;
+  margin-top: 16px;
   max-height: 38vh;
   overflow: auto;
 }
@@ -1033,14 +1215,16 @@ progress {
   font-size: 14px;
 }
 #roster th {
+  position: sticky;
+  top: 0;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--line-strong);
-  font-weight: 500;
+  background: var(--panel-raised);
+  font-weight: 600;
   text-align: left;
-  color: var(--smoke);
+  color: var(--ash);
 }
 #roster td {
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--line);
 }
 #roster th:nth-child(n + 4),
@@ -1057,760 +1241,15 @@ progress {
 #rotate,
 #fatal {
   z-index: 40;
-  background: var(--carbon);
-}
-
-/* ---------- HUD: no boxes; figures over soft corner shade ---------- */
-#hud {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.85),
-    0 0 10px rgba(0, 0, 0, 0.35);
-}
-/* Shade in the two bottom corners and along the top, so figures read over sky or sand. */
-#hud::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      ellipse 34% 30% at 0 100%,
-      rgba(5, 7, 8, 0.6),
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 34% 30% at 100% 100%,
-      rgba(5, 7, 8, 0.6),
-      transparent 72%
-    ),
-    linear-gradient(180deg, rgba(5, 7, 8, 0.42), transparent 15%);
-}
-.topline {
-  position: absolute;
-  inset: 16px 22px auto;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
-}
-.map-label {
-  display: grid;
-}
-.map-label b {
-  font-family: var(--display);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 24px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.map-label span {
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(241, 242, 238, 0.82);
-}
-/* Scoreboard: each side's score on its team colour, the clock between them. */
-.scoreboard {
-  display: grid;
-  grid-template-columns: 76px auto 76px;
-  align-items: stretch;
-  text-shadow: none;
-}
-.scoreboard > b {
-  display: grid;
-  place-items: center;
-  font-family: var(--display);
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--carbon);
-}
-.scoreboard > b.cyan {
-  background: var(--team);
-  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
-}
-.scoreboard > b.orange {
-  background: var(--enemy);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
-}
-.cyan {
-  color: var(--team);
-}
-.orange {
-  color: var(--enemy-text);
-}
-.scoreboard > div {
-  display: grid;
-  justify-items: center;
-  min-width: 150px;
-  padding: 5px 18px 6px;
-  background: rgba(9, 11, 13, 0.82);
-}
-.scoreboard span {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 14px;
-  color: var(--ash);
-  white-space: nowrap;
-}
-.scoreboard strong {
-  font-family: var(--display);
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 30px;
-  letter-spacing: 0.02em;
-}
-.hud-button {
-  justify-self: end;
-  pointer-events: auto;
-  background: rgba(9, 11, 13, 0.6);
-  text-shadow: none;
-}
-#objectives {
-  position: absolute;
-  top: 76px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
-  width: min(600px, 94vw);
-  text-shadow: none;
-}
-#objectives > div {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 10px 7px;
-  border-top: 3px solid var(--line-strong);
-  background: rgba(9, 11, 13, 0.78);
-}
-#objectives [data-owner="cyan"] {
-  border-top-color: var(--team);
-}
-#objectives [data-owner="ember"] {
-  border-top-color: var(--enemy);
-}
-#objectives [data-contested="true"] {
-  border-top-color: var(--signal);
-}
-#objectives strong,
-#objectives small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#objectives strong {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 18px;
-}
-#objectives small {
-  font-size: 13px;
-  line-height: 16px;
-  color: var(--ash);
-}
-#objectives [data-owner="cyan"] small {
-  color: var(--team);
-}
-#objectives [data-owner="ember"] small {
-  color: var(--enemy-text);
-}
-#objectives [data-contested="true"] small {
-  color: var(--signal);
-}
-#objectives progress {
-  display: block;
-  width: 100%;
-  height: 3px;
-  margin-top: 5px;
-}
-.bottomline {
-  position: absolute;
-  inset: auto 26px 22px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: end;
-  gap: 20px;
-}
-.health {
-  display: grid;
-  justify-items: start;
-  width: 240px;
-}
-.health > span {
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(241, 242, 238, 0.82);
-}
-.health strong {
-  font-family: var(--display);
-  font-size: 60px;
-  font-weight: 700;
-  line-height: 54px;
-}
-.health small {
-  font-size: 22px;
-  font-weight: 600;
-  color: rgba(241, 242, 238, 0.7);
-}
-.health-track {
-  width: 100%;
-  height: 5px;
-  margin-top: 6px;
-  background: rgba(255, 255, 255, 0.24);
-}
-.health-track i {
-  display: block;
-  height: 100%;
-  background: var(--bone);
-}
-/* Low health is the one HUD state that needs a signal colour. */
-.health.low strong,
-.health.low small {
-  color: var(--negative-text);
-}
-.health.low .health-track i {
-  background: var(--negative);
-}
-#hint {
-  justify-self: center;
-  padding: 4px 12px;
-  background: rgba(9, 11, 13, 0.6);
-  font-size: 13px;
-  color: rgba(241, 242, 238, 0.86);
-  text-shadow: none;
-  white-space: nowrap;
-}
-.ammo {
-  display: grid;
-  justify-items: end;
-  justify-self: end;
-  text-align: right;
-}
-.ammo > span {
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(241, 242, 238, 0.82);
-}
-.ammo strong {
-  font-family: var(--display);
-  font-size: 84px;
-  font-weight: 700;
-  line-height: 70px;
-}
-.ammo small {
-  font-size: 30px;
-  font-weight: 600;
-  color: rgba(241, 242, 238, 0.66);
-}
-#reloadState {
-  font-size: 13px;
-}
-#notice {
-  position: absolute;
-  top: 60%;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--display);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  text-align: center;
-  white-space: nowrap;
-}
-#feed {
-  position: absolute;
-  right: 22px;
-  top: 70px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  font-size: 14px;
-  font-weight: 500;
-  text-shadow: none;
-}
-#feed > div {
-  padding: 3px 10px;
-  border-right: 3px solid transparent;
-  background: rgba(9, 11, 13, 0.7);
-}
-/* Kills scored by your team carry the team edge, so the side reads without relying on hue. */
-#feed > div.ours {
-  border-right-color: var(--team);
-}
-#feed span {
-  font-weight: 600;
-}
-#feed .orange {
-  color: var(--enemy-text);
-}
-#stats {
-  position: absolute;
-  left: 22px;
-  top: 74px;
-  padding: 3px 9px;
-  background: rgba(9, 11, 13, 0.7);
-  font-size: 12px;
-  text-shadow: none;
-}
-#stats:empty {
-  display: none;
-}
-#death {
-  position: absolute;
-  inset: 0;
-  z-index: 15;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 4px;
-  background: rgba(7, 9, 10, 0.62);
-  pointer-events: none;
-}
-#death p {
-  font-family: var(--display);
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-#death strong {
-  font-family: var(--display);
-  font-size: 150px;
-  font-weight: 700;
-  line-height: 130px;
-  color: var(--signal);
-}
-#death span {
-  color: var(--ash);
-}
-
-/* ---------- Aim feedback, sights, damage, lens and compass ---------- */
-/* Anchor aim feedback at the exact center of the viewport. */
-#crosshair {
-  /* Set per frame from the live hip spread; the arms open as accuracy drops. */
-  --gap: 6px;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  /* A dark edge keeps the 2px crosshair legible over any part of the scene. */
-  filter: drop-shadow(0 1px 1px #000); /* taste-skill-ignore */
-}
-/* Four short arms form the crosshair; their colour comes from the player's setting. */
-#crosshair i {
-  position: absolute;
-  background: var(--crosshair-color, #a7ead4);
-  width: 2px;
-  height: 6px;
-  left: -1px;
-  top: calc(-6px - var(--gap));
-}
-#crosshair i:nth-child(2) {
-  top: var(--gap);
-}
-#crosshair i:nth-child(3) {
-  width: 6px;
-  height: 2px;
-  left: calc(-6px - var(--gap));
-  top: -1px;
-}
-#crosshair i:nth-child(4) {
-  width: 6px;
-  height: 2px;
-  left: var(--gap);
-  top: -1px;
-}
-/* Four diagonal ticks around the crosshair. --pop (set per frame) scales them out on a hit. */
-/* Marksman scope: a clear round lens; around it the world stays visible but blurred and
-   dimmed, as the eye not on the glass sees it. The blur layer is masked to leave the lens sharp. */
-#scope {
-  --lens: min(38vh, 38vw);
-  position: absolute;
-  inset: 0;
-}
-#scope b {
-  position: absolute;
-  inset: 0;
-  backdrop-filter: blur(10px) saturate(0.7) brightness(0.62);
-  -webkit-backdrop-filter: blur(10px) saturate(0.7) brightness(0.62);
-  -webkit-mask-image: radial-gradient(
-    circle at center,
-    transparent var(--lens),
-    #000 calc(var(--lens) + 1px)
-  );
-  mask-image: radial-gradient(
-    circle at center,
-    transparent var(--lens),
-    #000 calc(var(--lens) + 1px)
-  );
-}
-/* The scope tube: a dark ring with a soft inner vignette at the lens edge. */
-#scope::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--lens) * 2);
-  height: calc(var(--lens) * 2);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 5px rgba(5, 6, 7, 0.92),
-    inset 0 0 28px 6px rgba(0, 0, 0, 0.5);
-}
-#scope::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  background: var(--team);
-}
-#scope i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  background: rgba(5, 6, 7, 0.85);
-}
-#scope i:nth-of-type(1) {
-  width: min(76vh, 76vw);
-  height: 1px;
-  transform: translate(-50%, -50%);
-}
-#scope i:nth-of-type(2) {
-  width: 1px;
-  height: min(76vh, 76vw);
-  transform: translate(-50%, -50%);
-}
-/* Reflex sight dot: a fine point with a faint halo, fixed on the point of aim. Kept small so
-   it never covers a distant target. */
-#reddot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 3px;
-  height: 3px;
-  margin: -1.5px 0 0 -1.5px;
-  border-radius: 50%;
-  opacity: 0;
-  pointer-events: none;
-  background: #ff2a18;
-  box-shadow: 0 0 3px 0.5px rgba(255, 40, 22, 0.55); /* taste-skill-ignore: emissive reticle */
-}
-#hitmarker {
-  /* Distance from the centre to the inner end of each tick; animated per frame. */
-  --reach: 6px;
-  --tick: #ffffff;
-  --thick: 2px;
-  --long: 9px;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  opacity: 0;
-  pointer-events: none;
-  /* A dark edge keeps the ticks crisp over sky, sand and muzzle flash alike. */
-  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); /* taste-skill-ignore: legibility over bright scenes */
-}
-#hitmarker i {
-  position: absolute;
-  left: calc(var(--thick) / -2);
-  top: calc(-1 * (var(--reach) + var(--long)));
-  width: var(--thick);
-  height: var(--long);
-  background: var(--tick);
-  transform-origin: calc(var(--thick) / 2) calc(var(--reach) + var(--long));
-}
-#hitmarker i:nth-child(1) {
-  transform: rotate(45deg);
-}
-#hitmarker i:nth-child(2) {
-  transform: rotate(135deg);
-}
-#hitmarker i:nth-child(3) {
-  transform: rotate(225deg);
-}
-#hitmarker i:nth-child(4) {
-  transform: rotate(315deg);
-}
-#hitmarker[data-kind="head"] {
-  --tick: #ffc933;
-  --long: 10px;
-}
-#hitmarker[data-kind="kill"] {
-  --tick: #ff3b30;
-  --thick: 3px;
-  --long: 13px;
-}
-/* Damage feedback: a red edge vignette whose opacity the HUD drives. */
-#damage {
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 100px 35px #e45637; /* taste-skill-ignore: hurt indicator, not a surface shadow */
-  opacity: 0;
-}
-/* Lens grade over the 3D view: darkened corners and a static film grain. Sits under the HUD. */
-#grade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse at 50% 46%,
-      transparent 52%,
-      rgba(4, 7, 6, 0.34) 100%
-    ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* Suppression: incoming fire closes the edges of vision in. Opacity is set per frame. */
-#suppression {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    ellipse at center,
-    transparent 28%,
-    rgba(3, 5, 4, 0.5) 62%,
-    rgba(3, 5, 4, 0.9) 100%
-  );
-}
-/* Damage direction: the arc is rotated per frame toward where the round came from. */
-#hurtDir {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-#hurtDir i {
-  position: absolute;
-  left: -70px;
-  top: calc(-1 * min(30vh, 220px));
-  width: 140px;
-  height: 26px;
-  border-top: 5px solid var(--alarm, #e5484d);
-  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
-  filter: drop-shadow(
-    0 0 6px rgba(229, 72, 77, 0.7)
-  ); /* taste-skill-ignore: hurt indicator */
-}
-/* Heading tape. The strip scrolls under a fixed centre mark; sector letters ride on it. */
-#compass {
-  position: absolute;
-  left: 50%;
-  bottom: 86px;
-  width: min(520px, 46vw);
-  height: 38px;
-  transform: translateX(-50%);
-  overflow: hidden;
-  pointer-events: none;
-  font-family:
-    ui-monospace, "Cascadia Mono", Consolas, SFMono-Regular, monospace;
   background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(9, 11, 13, 0.5) 25%,
-    rgba(9, 11, 13, 0.5) 75%,
-    transparent
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 20%,
-    #000 80%,
-    transparent
-  );
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 20%,
-    #000 80%,
-    transparent
+    #5b98bd 0 18%,
+    #7fabc0 18% 32%,
+    #a2bdbd 32% 46%,
+    #ecd3a8 46% 62%,
+    #8d8272 62%
   );
 }
-#compass::after {
-  content: "";
-  position: absolute;
-  left: calc(50% - 1px);
-  top: 0;
-  width: 2px;
-  height: 9px;
-  background: var(--crosshair-color, #a7ead4);
-}
-#compassTape {
-  position: absolute;
-  left: 50%;
-  top: 11px;
-  height: 14px;
-  will-change: transform;
-}
-#compassTape span {
-  position: absolute;
-  top: 0;
-  width: 40px;
-  margin-left: -20px;
-  text-align: center;
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.06em;
-  color: rgba(233, 236, 227, 0.72);
-  text-shadow: 0 1px 2px #000;
-}
-#compassTape span.cardinal {
-  font-size: 13px;
-  font-weight: 700;
-  color: #e9ece3;
-}
-#heading {
-  position: absolute;
-  left: 50%;
-  bottom: 2px;
-  transform: translateX(-50%);
-  font-size: 10px;
-  line-height: 10px;
-  font-weight: 600;
-  color: var(--crosshair-color, #a7ead4);
-  text-shadow: 0 1px 2px #000;
-}
-#compass > b {
-  position: absolute;
-  left: calc(50% - 7px);
-  top: 0;
-  width: 14px;
-  height: 11px;
-  font-size: 9px;
-  line-height: 11px;
-  text-align: center;
-  color: #050607;
-  background: #e9ece3;
-}
-#compass > b[data-owner="cyan"] {
-  background: #3fc7b8;
-}
-#compass > b[data-owner="ember"] {
-  background: #f56130;
-}
-@media (max-height: 520px) {
-  #compass {
-    bottom: 58px;
-    width: min(300px, 32vw);
-  }
-}
-/* ---------- Touch controls: the container passes events through; children opt back in ---------- */
-#touch {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-/* The right-thumb cluster is a grid anchored to FIRE with 12 px between every pair of
-   buttons: FIRE / Aim / Reload on the lower row, Jump / Crouch / Swap above. Reload never
-   touches FIRE, so a missed shot cannot start a reload. */
-#touch {
-  --fire-right: max(36px, calc(env(safe-area-inset-right) + 16px));
-  --fire-bottom: 130px;
-}
-#touch button {
-  pointer-events: auto;
-  position: absolute;
-  /* Two-tone ring: the light edge reads on dark walls, the dark hairline on bright sky. */
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  border-radius: 50%;
-  width: 56px;
-  height: 56px;
-  font-size: 12px;
-  font-weight: 500;
-  touch-action: none;
-}
-/* Reserve a right-side drag surface for looking independently of the left joystick. */
-#lookZone {
-  position: absolute;
-  right: 0;
-  top: 70px;
-  bottom: 0;
-  width: 58%;
-  pointer-events: auto;
-  touch-action: none;
-}
-/* The joystick knob is translated by input logic while the outer hit region stays fixed. */
-#joystick {
-  position: absolute;
-  left: max(28px, env(safe-area-inset-left));
-  bottom: 125px;
-  width: 110px;
-  height: 110px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(0, 0, 0, 0.3);
-  pointer-events: auto;
-  touch-action: none;
-}
-#joystick i {
-  position: absolute;
-  left: 33px;
-  top: 33px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
-}
-#touch #fire {
-  right: var(--fire-right);
-  bottom: var(--fire-bottom);
-  width: 80px;
-  height: 80px;
-  font-size: 14px;
-  border-color: var(--enemy);
-  background: rgba(53, 26, 16, 0.7);
-}
-#aim {
-  right: calc(var(--fire-right) + 92px);
-  bottom: calc(var(--fire-bottom) + 24px);
-}
-#reload {
-  right: calc(var(--fire-right) + 160px);
-  bottom: calc(var(--fire-bottom) + 24px);
-}
-#jump {
-  right: calc(var(--fire-right) + 12px);
-  bottom: calc(var(--fire-bottom) + 92px);
-}
-#crouch {
-  right: calc(var(--fire-right) + 80px);
-  bottom: calc(var(--fire-bottom) + 92px);
-}
-#switch {
-  right: calc(var(--fire-right) + 148px);
-  bottom: calc(var(--fire-bottom) + 92px);
-}
-/* Sprint lock sits above the stick, where the movement thumb can tap it before a run. */
-#sprint {
-  left: calc(max(28px, env(safe-area-inset-left)) + 27px);
-  bottom: 250px;
-}
-/* Toggles (aim, crouch, sprint) stay lit while they are on. */
-#touch button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--signal) 55%, rgba(0, 0, 0, 0.5));
-  border-color: var(--signal);
-  color: #fff;
-}
+
 /* Crosshair preview in Settings. */
 .reticle {
   position: relative;
@@ -1846,96 +1285,6 @@ progress {
   right: 0;
 }
 
-/* ---------- Touch HUD: the thumbs own the bottom corners ---------- */
-.touch-mode #hint {
-  display: none;
-}
-/* The right edge belongs to the thumb buttons, so the kill feed sits centred under the
-   scoreboard (below the sector strip in Conquest) and keeps only the three newest kills. */
-.touch-mode #feed {
-  top: 62px;
-  right: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  align-items: center;
-  font-size: 12px;
-}
-.touch-mode #objectives:not([hidden]) ~ #feed {
-  top: 112px;
-}
-.touch-mode #feed > div:nth-last-child(n + 4) {
-  display: none;
-}
-.touch-mode .hud-button {
-  height: 44px;
-  min-width: 72px;
-}
-/* Health and ammunition share the strip between the stick and the buttons, under the compass. */
-.touch-mode .bottomline {
-  inset: auto 0 6px;
-  display: flex;
-  justify-content: center;
-  align-items: end;
-  gap: 26px;
-}
-.touch-mode .health {
-  width: auto;
-  grid-template-columns: auto 84px;
-  align-items: center;
-  gap: 0 8px;
-}
-.touch-mode .health > span,
-.touch-mode .ammo > span {
-  display: none;
-}
-.touch-mode .health-track {
-  margin: 0;
-}
-.touch-mode .health strong {
-  font-size: 30px;
-  line-height: 28px;
-}
-.touch-mode .health small {
-  font-size: 14px;
-}
-.touch-mode .ammo strong {
-  font-size: 30px;
-  line-height: 28px;
-}
-.touch-mode .ammo small {
-  font-size: 16px;
-}
-.touch-mode #stats {
-  top: auto;
-  bottom: 4px;
-  left: 50%;
-  transform: translate(-50%, 0);
-  display: none;
-}
-.touch-mode .topline {
-  inset: 10px 18px auto;
-}
-.touch-mode .scoreboard {
-  grid-template-columns: 52px auto 52px;
-}
-.touch-mode .scoreboard > b {
-  font-size: 28px;
-}
-.touch-mode .scoreboard > div {
-  min-width: 112px;
-  padding: 3px 10px 4px;
-}
-.touch-mode .scoreboard strong {
-  font-size: 22px;
-  line-height: 22px;
-}
-.touch-mode .map-label b {
-  font-size: 18px;
-  line-height: 20px;
-}
-.touch-mode #hud::before {
-  background: linear-gradient(180deg, rgba(5, 7, 8, 0.45), transparent 26%);
-}
 /* Every control meets the 44 px thumb target on touch screens, whatever the layout. */
 @media (pointer: coarse) {
   select,
@@ -1956,24 +1305,76 @@ progress {
   }
 }
 
+/* ---------- Small desktop windows and tablets: the same screen, tighter ---------- */
+@media (min-width: 861px) and (max-width: 1180px) and (min-height: 541px) and (orientation: landscape) {
+  .ops {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+  .op-card {
+    grid-template-columns: 80px 1fr auto;
+    column-gap: 8px;
+    margin-right: 12px;
+    padding-right: 16px;
+  }
+  .op-card canvas {
+    width: 80px;
+  }
+  .op-card strong {
+    font-size: 25px;
+  }
+  .op-card small,
+  .op-brief {
+    display: none;
+  }
+  .op-name {
+    font-size: 48px;
+    line-height: 42px;
+  }
+  .callouts {
+    width: 312px;
+  }
+  .map-card b,
+  .map-card span {
+    padding: 0 7px;
+  }
+  .strip-fields {
+    grid-template-columns: 1.55fr 1.1fr 0.95fr;
+  }
+  .deploy-bar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 430px) auto auto;
+    gap: 14px;
+  }
+  .rules {
+    gap: 12px;
+  }
+  .rules b {
+    font-size: 26px;
+    line-height: 28px;
+  }
+  #play {
+    min-width: 200px;
+    padding: 0 26px 0 46px;
+    font-size: 34px;
+  }
+}
+
 /* ---------- Narrow or upright windows: one scrolling column ---------- */
-@media (max-width: 1100px), (orientation: portrait) {
+@media (orientation: portrait), (max-width: 860px) and (min-height: 541px) {
   .overlay.setup {
     grid-template-rows: auto minmax(0, 1fr);
   }
   .bar-inner {
     flex-wrap: wrap;
-    gap: 0 14px;
-    height: auto;
-    min-height: var(--bar);
-    padding: 0 16px;
   }
-  .brand span:not(.scope),
-  .brand .scope {
+  .brand {
+    padding: 0 4px 0 16px;
+  }
+  .brand span:not(.sr-select) {
     display: none;
   }
   .ops-tabs {
-    min-height: var(--bar);
+    min-height: 52px;
+    padding: 0 34px 0 4px;
   }
   .ops-tabs button {
     padding: 0 10px;
@@ -1983,8 +1384,8 @@ progress {
     left: 10px;
     right: 10px;
   }
-  .bar nav a {
-    padding: 0 10px;
+  .bar nav {
+    padding: 0 12px 0 38px;
   }
   .setup-page {
     display: block;
@@ -1996,27 +1397,39 @@ progress {
   }
   .ops-roster {
     order: -1;
-    padding: 14px 16px 0;
+    padding: 10px 12px 0;
     overflow: visible;
-  }
-  .op-brief {
-    display: none;
-  }
-  .ops-roster h2 {
-    display: none;
   }
   .op-list {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    height: auto;
   }
   .op-card {
-    padding: 10px 8px 10px 12px;
+    display: block;
+    margin: 0;
+    padding: 0 0 8px;
+    clip-path: none;
+  }
+  .op-card canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1.15;
+    clip-path: none;
+  }
+  .op-card strong,
+  .op-card span {
+    display: block;
+    padding: 0 8px;
   }
   .op-card strong {
-    font-size: 22px;
+    margin-top: 6px;
+    font-size: 24px;
     line-height: 24px;
   }
   .op-card small,
-  .op-card kbd {
+  .op-card kbd,
+  .op-brief {
     display: none;
   }
   .plate {
@@ -2024,38 +1437,40 @@ progress {
   }
   #operatorStage {
     position: relative;
-    height: min(56vh, 520px);
+    display: block;
+    height: min(54vh, 540px);
   }
   .dossier {
-    inset: 0 0 auto;
-    height: min(56vh, 520px);
-    padding: 6px 0 14px 16px;
+    top: calc(min(54vh, 540px) - 104px);
+    bottom: auto;
+    left: 0;
+    padding: 10px 34px 10px 16px;
   }
   .op-name {
-    font-size: clamp(84px, 24vw, 220px);
+    font-size: 48px;
+    line-height: 42px;
   }
   .callouts {
     position: static;
     width: auto;
-    padding: 16px;
-    overflow: visible;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    background: none;
+    max-height: none;
+    padding: 18px 16px 12px;
+    clip-path: none;
   }
   .ops-drawer {
-    position: absolute;
-    inset: 0;
+    margin: 10px 0 0;
     padding: 18px 16px 24px;
-    border-left: 0;
   }
-  #panel-mission {
-    grid-template-columns: 1fr;
+  /* The drawer takes the place of the stage in the column. */
+  .ops:has(.ops-drawer:not([hidden])) .plate {
+    display: none;
   }
-  #panel-mission .map-art,
-  #panel-mission > :not(.map-art) {
-    grid-column: 1;
-    grid-row: auto;
+  .mission-brief {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .map-picker {
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
   }
   .deploy-bar {
     position: sticky;
@@ -2063,44 +1478,70 @@ progress {
     z-index: 6;
     grid-template-columns: 1fr auto;
     gap: 10px 16px;
-    padding: 10px 16px;
+    padding: 10px 0 0 16px;
   }
   .deploy-bar .op-title {
     display: none;
   }
   .strip-fields {
     grid-column: 1 / -1;
+    padding-right: 16px;
   }
-  #play {
-    min-width: 180px;
-    min-height: 54px;
-    font-size: 28px;
-  }
-  #pause .dialog {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 520px) {
-  .bar nav {
-    width: 100%;
-    margin: 0 0 10px;
-  }
-  .bar nav a {
-    flex: 1;
-  }
-  .op-card span {
-    font-size: 12px;
-  }
-  .deploy-bar .rules {
-    gap: 16px;
+  .rules {
+    padding-bottom: 8px;
   }
   .rules b {
     font-size: 26px;
     line-height: 26px;
   }
   #play {
-    min-width: 150px;
+    min-width: 0;
+    min-height: 60px;
+    padding: 0 28px 0 50px;
+    font-size: 32px;
+    clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  #pause .dialog {
+    grid-template-columns: 1fr;
+  }
+  .pause-tuning {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@media (max-width: 520px) and (orientation: portrait) {
+  .bar nav {
+    width: 100%;
+    padding: 0 12px 8px;
+    clip-path: none;
+  }
+  .bar nav a {
+    flex: 1;
+  }
+  .ops-tabs {
+    flex: 1;
+    clip-path: none;
+  }
+  .op-list {
+    gap: 6px;
+  }
+  .op-card span {
+    font-size: 13px;
+  }
+  .map-card span {
+    display: none;
+  }
+  .strip-fields {
+    grid-template-columns: 1.7fr 1.15fr 1fr;
+    gap: 8px;
+  }
+  .strip-fields select {
+    padding: 0 22px 0 9px;
+    background-position: right 8px center;
+    font-size: 14px;
+  }
+  .rules {
+    gap: 14px;
   }
 }
 
@@ -2110,194 +1551,220 @@ progress {
     --bar: 44px;
     --control-height: 36px;
   }
-  .overlay.setup {
-    grid-template-rows: var(--bar) minmax(0, 1fr);
+  .brand {
+    padding: 0 10px 0 max(14px, env(safe-area-inset-left));
   }
-  .bar-inner {
-    flex-wrap: nowrap;
-    gap: 12px;
-    height: 100%;
-    min-height: 0;
-    padding: 0 14px;
-  }
-  .brand span:not(.scope),
-  .brand .scope {
+  .brand span:not(.sr-select) {
     display: none;
   }
   .ops-tabs {
-    min-height: 0;
+    padding: 0 30px 0 0;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
   }
   .ops-tabs button {
-    padding: 0 10px;
+    padding: 0 12px;
     font-size: 17px;
   }
   .bar nav {
-    width: auto;
-    margin: 0 0 0 auto;
-  }
-  .setup-page {
-    display: grid;
-    overflow: hidden;
+    padding: 0 14px 0 32px;
+    clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%);
   }
   .ops {
-    display: grid;
-    grid-template-columns: 132px minmax(0, 1fr);
+    grid-template-columns: 168px minmax(0, 1fr);
   }
   .ops-roster {
-    order: 0;
-    padding: 8px 0 8px 14px;
-    overflow: auto;
-  }
-  .ops-roster h2 {
-    display: none;
+    padding: 8px 0 8px max(10px, env(safe-area-inset-left));
   }
   .op-list {
-    grid-template-columns: 1fr;
-    gap: 4px;
+    gap: 5px;
   }
   .op-card {
+    grid-template-columns: 56px 1fr;
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 8px;
     min-height: 44px;
-    padding: 5px 8px 5px 12px;
+    margin-right: 12px;
+    padding-right: 10px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  }
+  .op-card canvas {
+    width: 56px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
   }
   .op-card strong {
+    grid-row: 2;
     font-size: 20px;
     line-height: 20px;
   }
   .op-card span {
-    margin: 0;
-    font-size: 12px;
-    line-height: 14px;
+    grid-row: 3;
+    font-size: 13px;
+    line-height: 16px;
   }
   .op-card small,
-  .op-card kbd {
+  .op-card kbd,
+  .op-brief,
+  .op-role {
     display: none;
-  }
-  .plate {
-    overflow: hidden;
-  }
-  #operatorStage {
-    position: absolute;
-    height: 100%;
   }
   .dossier {
-    inset: 0 270px 0 0;
-    height: auto;
-    padding: 2px 0 8px 14px;
+    bottom: 8px;
+    padding: 6px 24px 6px 12px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   }
   .op-name {
-    font-size: 84px;
-  }
-  .op-role {
-    font-size: 18px;
-    line-height: 20px;
-  }
-  .op-brief {
-    display: none;
+    font-size: 30px;
+    line-height: 26px;
   }
   .callouts {
-    position: absolute;
-    width: 270px;
-    padding: 8px 14px;
-    overflow: auto;
-    border-top: 0;
-    border-left: 1px solid var(--line);
-    background: rgba(11, 13, 15, 0.82);
+    top: 8px;
+    right: max(10px, env(safe-area-inset-right));
+    width: 262px;
+    max-height: calc(100% - 16px);
+    padding: 10px 14px 4px;
+    clip-path: none;
   }
   .callout {
     padding: 8px 0;
   }
-  .callout-row select {
-    width: 140px;
+  .callout-weapon {
+    padding-top: 0;
   }
   .weapon-info {
     font-size: 13px;
     line-height: 17px;
   }
   .ops-drawer {
-    position: relative;
-    inset: auto;
+    margin: 8px 10px 8px 0;
     padding: 12px 14px 16px;
   }
-  #panel-mission {
+  .mission-brief {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    gap: 6px 18px;
+    gap: 16px;
   }
-  #panel-mission .map-art {
-    grid-column: 1;
-    grid-row: 1 / span 5;
+  .map-picker {
+    gap: 6px;
+    margin-bottom: 12px;
   }
-  #panel-mission > :not(.map-art) {
-    grid-column: 2;
+  .map-card {
+    padding-bottom: 5px;
+  }
+  .map-card b {
+    margin-top: 3px;
+    font-size: 17px;
+    line-height: 19px;
+  }
+  .map-card b {
+    padding: 0 6px;
+  }
+  .map-card span {
+    display: none;
+  }
+  .map-art svg {
+    max-height: none;
   }
   .map-tagline {
-    font-size: 24px;
+    font-size: 22px;
     line-height: 24px;
   }
   .deploy-bar {
-    position: static;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
-    padding: 6px 14px;
+    min-height: 0;
+    padding-left: max(14px, env(safe-area-inset-left));
   }
   .deploy-bar .op-title,
   .deploy-bar .rules {
     display: none;
   }
   .strip-fields {
-    grid-column: 1;
     gap: 8px;
+    padding: 4px 0 6px;
   }
   .strip-fields label {
     gap: 0;
-    font-size: 11px;
-    line-height: 14px;
+    font-size: 12px;
+    line-height: 15px;
   }
   #play {
-    min-width: 150px;
-    min-height: 50px;
-    font-size: 26px;
+    min-width: 170px;
+    padding: 0 24px 0 44px;
+    font-size: 30px;
+    clip-path: polygon(24px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  #play:disabled {
+    font-size: 20px;
   }
   .overlay {
-    padding: 10px;
+    padding: 8px;
   }
   .dialog {
-    padding: 14px 18px 16px 22px;
+    padding: 0 18px 14px;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 16px) 0,
+      100% 16px,
+      100% 100%,
+      16px 100%,
+      0 calc(100% - 16px)
+    );
   }
   .dialog h2 {
-    font-size: 32px;
-    line-height: 32px;
+    margin: 0 -18px;
+    padding: 8px 18px 6px;
+    font-size: 30px;
+    line-height: 28px;
+  }
+  .dialog p {
+    margin-top: 6px;
+  }
+  .dialog .weapon-choice,
+  .pause-tuning {
+    margin-top: 6px;
   }
   #pause .dialog {
-    grid-template-columns: 1fr 1fr;
     gap: 0 20px;
   }
   .dialog .primary,
   .dialog .secondary-button {
     min-height: 44px;
-    margin-top: 12px;
+    margin-top: 10px;
   }
   .dialog .primary {
-    font-size: 22px;
     padding: 0 20px;
+    font-size: 22px;
   }
   .pause-tuning {
-    gap: 4px;
+    gap: 2px;
+  }
+  /* Results: score, your line and the buttons on the left, the table on the right. */
+  #end .dialog {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-content: start;
+  }
+  #end h2,
+  #finalScore,
+  #personalStats {
+    grid-column: 1 / 3;
+  }
+  #end h2 {
+    grid-column: 1 / -1;
   }
   #finalScore {
-    font-size: 44px;
-    line-height: 44px;
+    margin-top: 10px;
+    font-size: 52px;
+    line-height: 46px;
   }
   #roster {
-    max-height: 30vh;
-    margin-top: 8px;
+    grid-column: 3;
+    grid-row: 2 / span 4;
+    max-height: calc(100dvh - 90px);
+    margin: 10px 0 0 20px;
   }
   #roster td,
   #roster th {
-    padding: 2px 8px;
-  }
-  #death strong {
-    font-size: 90px;
-    line-height: 84px;
+    padding: 3px 8px;
   }
 }
 

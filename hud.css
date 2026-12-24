@@ -1,0 +1,1442 @@
+/* Crosscurrent: in-match HUD, aim feedback, touch controls and the death screen. Loaded after
+   style.css, which holds the reset, the fonts and the shared team-name classes.
+   The look follows the low-poly world: opaque ink planes with one lighter facet, corners cut at
+   45 degrees, solid team colours. Text always sits on a plane, so it reads over sky and shadow. */
+#hud,
+#touch,
+#death {
+  --ink: #14242f;
+  --ink-deep: #0d1a23;
+  --facet: #1f3645;
+  --paper: #f4f1e6;
+  --paper-dim: #c3d0d6;
+  --cyan-fill: #3fc7b8;
+  --cyan-shade: #2fa89c;
+  --cyan-ink: #6fe0d3;
+  --ember-fill: #ff7a47;
+  --ember-shade: #e8602e;
+  --ember-ink: #ffa07c;
+  --go: #ffc21a;
+  --bad: #d92f36;
+  --bad-ink: #ffb3ad;
+  color: var(--paper);
+}
+#hud {
+  --mine: var(--cyan-fill);
+  --mine-shade: var(--cyan-shade);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#hud[data-team="ember"] {
+  --mine: var(--ember-fill);
+  --mine-shade: var(--ember-shade);
+}
+.cyan {
+  color: var(--cyan-ink, var(--team));
+}
+.orange {
+  color: var(--ember-ink, var(--enemy-text));
+}
+.ico {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.hud-plate {
+  background: linear-gradient(118deg, var(--facet) 0 44%, var(--ink) 44.2%);
+}
+
+/* ---------- Top left: where you are ---------- */
+.hud-corner {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.map-plate {
+  padding: 7px 8px 8px;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%
+  );
+}
+.map-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.map-label b {
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.map-label span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--paper-dim);
+}
+#minimap {
+  display: block;
+  /* --w is the map's width at full size, set from its proportions. */
+  width: calc(var(--w, 176px) * var(--map-scale, 1));
+  height: auto;
+}
+#stats {
+  max-width: 340px;
+  padding: 3px 9px;
+  background: var(--ink);
+  font-size: 12px;
+  line-height: 17px;
+}
+#stats:empty {
+  display: none;
+}
+
+/* ---------- Top centre: score, heading, sectors ---------- */
+.topline {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.scoreboard {
+  display: grid;
+  grid-template-columns: 176px 118px 176px;
+  row-gap: 3px;
+}
+.hud-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  color: var(--ink-deep);
+}
+.hud-side.cyan-side {
+  padding: 0 12px 0 24px;
+  background: linear-gradient(
+    118deg,
+    var(--cyan-shade) 0 34%,
+    var(--cyan-fill) 34.4%
+  );
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 16px 100%);
+}
+.hud-side.ember-side {
+  justify-content: flex-end;
+  padding: 0 24px 0 12px;
+  background: linear-gradient(
+    118deg,
+    var(--ember-fill) 0 66%,
+    var(--ember-shade) 66.4%
+  );
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+.hud-side span {
+  display: grid;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 15px;
+}
+.hud-side.ember-side span {
+  justify-items: end;
+}
+.hud-side em {
+  display: none;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 13px;
+  white-space: nowrap;
+}
+#hud[data-team="cyan"] .hud-side.cyan-side em,
+#hud[data-team="ember"] .hud-side.ember-side em {
+  display: block;
+}
+.hud-side b {
+  font-family: var(--display);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 48px;
+}
+.hud-side.cyan-side b {
+  margin-left: auto;
+}
+.hud-side.ember-side b {
+  margin-right: auto;
+}
+.clock {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  background: var(--ink);
+}
+.clock strong {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 27px;
+}
+.clock span {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 13px;
+  color: var(--paper-dim);
+  white-space: nowrap;
+}
+/* Progress to the limit (tickets left in Conquest); both sides run in towards the clock. */
+.limit {
+  height: 6px;
+  background: var(--ink-deep);
+}
+.limit.cyan-side {
+  margin-left: 17px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 2px 100%);
+}
+.limit.ember-side {
+  grid-column: 3;
+  margin-right: 17px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
+}
+.limit i {
+  display: block;
+  height: 100%;
+  background: var(--cyan-fill);
+  transform-origin: 0 50%;
+  transition: transform 0.25s;
+}
+.limit.ember-side i {
+  background: var(--ember-fill);
+  transform-origin: 100% 50%;
+}
+/* Heading tape: it scrolls under a fixed pointer, and sector letters ride on it. */
+#compass {
+  position: relative;
+  width: 340px;
+  height: 25px;
+  overflow: hidden;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 12px 100%);
+}
+#compassTape {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 25px;
+  will-change: transform;
+}
+#compassTape span {
+  position: absolute;
+  top: 6px;
+  width: 40px;
+  margin-left: -20px;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  color: var(--paper-dim);
+}
+#compassTape span::before {
+  content: "";
+  position: absolute;
+  left: 19px;
+  top: -6px;
+  width: 2px;
+  height: 4px;
+  background: #6d8795;
+}
+#compassTape span.cardinal {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--paper);
+}
+#heading {
+  position: absolute;
+  left: calc(50% - 21px);
+  top: 0;
+  width: 42px;
+  height: 25px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 25px;
+  text-align: center;
+  color: var(--ink-deep);
+}
+#compass > b {
+  position: absolute;
+  left: calc(50% - 10px);
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  background: var(--paper);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  font-family: var(--display);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--ink-deep);
+}
+/* Sectors get their own lane, so a letter dead ahead never covers the heading. */
+[data-mode="conquest"] #compass {
+  height: 47px;
+}
+[data-mode="conquest"] #compass > b {
+  top: 26px;
+}
+#compass > b[data-owner="cyan"] {
+  background: var(--cyan-fill);
+}
+#compass > b[data-owner="ember"] {
+  background: var(--ember-fill);
+}
+/* Conquest: one plate per sector. The badge carries the owner's colour, the words say it. */
+#objectives {
+  --owner: var(--paper);
+  display: flex;
+  gap: 5px;
+}
+#objectives > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  width: 176px;
+  padding: 5px 9px 9px 7px;
+  background: var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%
+  );
+}
+#objectives [data-owner="cyan"] {
+  --owner: var(--cyan-fill);
+}
+#objectives [data-owner="ember"] {
+  --owner: var(--ember-fill);
+}
+#objectives b {
+  grid-row: span 2;
+  height: 32px;
+  background: var(--owner);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  font-family: var(--display);
+  font-size: 21px;
+  line-height: 32px;
+  text-align: center;
+  color: var(--ink-deep);
+}
+#objectives strong,
+#objectives small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#objectives strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 17px;
+}
+#objectives small {
+  grid-column: 2 / 4;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--paper-dim);
+}
+#objectives > div > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+#objectives .ico {
+  width: 11px;
+  height: 11px;
+}
+#objectives [data-contested="true"] {
+  background: var(--go);
+  color: var(--ink-deep);
+}
+#objectives [data-contested="true"] small {
+  color: var(--ink-deep);
+  font-weight: 600;
+}
+#objectives [data-contested="true"] b {
+  background: var(--ink-deep);
+  color: var(--go);
+}
+#objectives progress {
+  --taker: var(--paper);
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  background: var(--ink-deep);
+}
+#objectives [data-capturing="cyan"] progress {
+  --taker: var(--cyan-fill);
+}
+#objectives [data-capturing="ember"] progress {
+  --taker: var(--ember-fill);
+}
+#objectives progress::-webkit-progress-bar {
+  background: var(--ink-deep);
+}
+#objectives progress::-webkit-progress-value {
+  background: var(--taker);
+}
+#objectives progress::-moz-progress-bar {
+  background: var(--taker);
+}
+
+/* ---------- Top right: pause and the kill feed ---------- */
+.hud-button {
+  position: absolute;
+  right: 20px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px 0 14px;
+  border: 0;
+  background: var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%
+  );
+  font-weight: 600;
+  pointer-events: auto;
+}
+.hud-button:hover {
+  background: var(--paper);
+  color: var(--ink-deep);
+}
+.hud-button:focus-visible {
+  outline: 0;
+  background: var(--go);
+  color: var(--ink-deep);
+}
+#feed {
+  position: absolute;
+  right: 20px;
+  top: 66px;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+#feed > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 27px;
+  padding: 0 12px;
+  border-right: 4px solid transparent;
+  background: var(--ink);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+  font-size: 14px;
+  font-weight: 600;
+}
+#feed > div > span:not(.sr-select),
+#feed > div > i {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#feed .ico {
+  width: 10px;
+  height: 10px;
+}
+#feed img {
+  height: 15px;
+  max-width: 46px;
+  object-fit: contain;
+}
+#feed .headshot {
+  width: 16px;
+  height: 16px;
+  color: var(--go);
+}
+/* Your side's kills carry an edge; your own sit on paper, and the one that got you on red. */
+#feed > .ours {
+  border-right-color: var(--mine);
+}
+#feed > .mine {
+  border-right-color: var(--go);
+  background: linear-gradient(90deg, #7a5a00, #3a2f10);
+}
+#feed > .lost {
+  border-right-color: var(--paper);
+  background: #6b1a20;
+}
+#feed > .lost .cyan,
+#feed > .lost .orange,
+#feed > .mine .cyan,
+#feed > .mine .orange {
+  color: var(--paper);
+}
+#feed > .fresh {
+  animation: feed-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes feed-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* ---------- Bottom left: health ---------- */
+.bottomline {
+  position: absolute;
+  inset: auto 20px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-areas: ". . slots" "health hint ammo";
+  align-items: end;
+  gap: 6px 20px;
+}
+.health {
+  grid-area: health;
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  column-gap: 14px;
+  width: 292px;
+  height: 76px;
+  padding-right: 20px;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.health-badge {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  height: 76px;
+  background: linear-gradient(
+    118deg,
+    var(--mine) 0 52%,
+    var(--mine-shade) 52.4%
+  );
+  color: var(--ink-deep);
+}
+.health-badge .ico {
+  width: 28px;
+  height: 28px;
+}
+.health-badge .ico:last-child,
+[data-health="low"] .health-badge .ico:first-child {
+  display: none;
+}
+[data-health="low"] .health-badge .ico:last-child {
+  display: block;
+}
+#healthLabel {
+  align-self: end;
+  padding-bottom: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.health strong {
+  align-self: end;
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 42px;
+}
+.health strong b {
+  font-size: 48px;
+}
+.health small {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--paper-dim);
+}
+/* Ten segments, ten points each. */
+.health-track {
+  position: relative;
+  grid-column: 2 / 4;
+  align-self: start;
+  height: 13px;
+  margin-top: 3px;
+  background: #3a5464;
+}
+.health-track i {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: 0 50%;
+  transition: transform 0.15s;
+}
+.health-track::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px;
+  background: repeating-linear-gradient(
+    108deg,
+    transparent 0 calc(10% - 3px),
+    var(--ink) calc(10% - 3px) 10%
+  );
+}
+[data-health="low"] .health {
+  background: linear-gradient(118deg, #7d1c22 0 44%, #64151b 44.2%);
+}
+[data-health="low"] .health-badge {
+  background: var(--paper);
+  color: #a3161d;
+}
+[data-health="low"] .health small {
+  color: var(--bad-ink);
+}
+[data-health="low"] .health-track {
+  background: #3d0c10;
+}
+[data-health="low"] .health-track::after {
+  background: repeating-linear-gradient(
+    108deg,
+    transparent 0 calc(10% - 3px),
+    #64151b calc(10% - 3px) 10%
+  );
+}
+#hint {
+  grid-area: hint;
+  padding: 5px 14px;
+  background: var(--ink);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ---------- Bottom right: ammunition and the two weapons ---------- */
+.ammo {
+  grid-area: ammo;
+  justify-self: end;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 18px;
+  width: 320px;
+  padding: 9px 16px 9px 22px;
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%, 0 18px);
+}
+#weaponName {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.ammo strong {
+  grid-row: 1 / 3;
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 58px;
+  white-space: nowrap;
+}
+.ammo strong b {
+  font-size: 66px;
+}
+.ammo small {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--paper-dim);
+}
+#weaponShape {
+  grid-column: 2;
+  justify-self: end;
+  height: 38px;
+  max-width: 128px;
+  object-fit: contain;
+  object-position: 100% 50%;
+}
+/* One pip per round (per five on belts). The fill slides under fixed gaps. */
+.pips {
+  position: relative;
+  grid-column: 1 / 3;
+  height: 13px;
+  margin-top: 5px;
+  background: #3a5464;
+}
+.pips i {
+  display: block;
+  height: 100%;
+  background: var(--paper);
+  transform-origin: 0 50%;
+}
+.pips::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / var(--pips, 30) - 2px),
+    var(--ink) calc(100% / var(--pips, 30) - 2px) calc(100% / var(--pips, 30))
+  );
+}
+#reloadState {
+  grid-column: 1 / 3;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+[data-ammo="low"] #ammo,
+[data-ammo="empty"] #ammo,
+[data-ammo="reloading"] #reloadState {
+  color: var(--go);
+}
+[data-ammo="low"] .pips i,
+[data-ammo="reloading"] .pips i {
+  background: var(--go);
+}
+/* A reload is one solid sweep, so it cannot be mistaken for rounds. */
+[data-ammo="reloading"] .pips::after {
+  display: none;
+}
+[data-ammo="low"] #reloadState,
+[data-ammo="empty"] #reloadState {
+  justify-self: start;
+  margin-left: -8px;
+  padding: 0 8px;
+  background: var(--go);
+  color: var(--ink-deep);
+  font-weight: 600;
+}
+#slots {
+  grid-area: slots;
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+}
+#slots > div {
+  display: grid;
+  grid-template-columns: auto 60px 28px;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px 0 5px;
+  background: var(--ink);
+  color: var(--paper-dim);
+}
+#slots kbd {
+  min-width: 20px;
+  padding: 0 5px;
+  background: #3a5464;
+  color: var(--paper);
+  font:
+    600 12px/20px "Barlow",
+    sans-serif;
+  text-align: center;
+}
+#slots img {
+  justify-self: center;
+  max-width: 60px;
+  height: 18px;
+  object-fit: contain;
+  opacity: 0.75;
+}
+#slots b {
+  font-family: var(--display);
+  font-size: 17px;
+  text-align: right;
+}
+#slots > [data-held="true"] {
+  background: var(--facet);
+  color: var(--paper);
+  box-shadow: inset 0 -3px var(--go);
+}
+#slots > [data-held="true"] kbd {
+  background: var(--go);
+  color: var(--ink-deep);
+}
+#slots > [data-held="true"] img {
+  opacity: 1;
+}
+
+/* ---------- Centre: prompts and kill confirmation ---------- */
+#notice {
+  position: absolute;
+  top: 63%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 16px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#notice:empty,
+[data-dead="true"] #notice {
+  visibility: hidden;
+}
+#notice[data-kind="kill"],
+#notice[data-kind="head"] {
+  padding: 5px 20px 5px 16px;
+  background: var(--paper);
+  color: var(--ink-deep);
+  font-family: var(--display);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 26px;
+  animation: confirm 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+#notice[data-kind="kill"]::before,
+#notice[data-kind="head"]::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23c4242b'%3E%3Cpath d='M5 1l7 7 7-7 4 4-7 7 7 7-4 4-7-7-7 7-4-4 7-7-7-7z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+#notice[data-kind="head"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23c4242b' fill-rule='evenodd'%3E%3Cpath d='M7 2h10l5 6v7l-4 3v4H6v-4l-4-3V8zM6 9.5V14l4 1 1-3.500zm12 0-5 2 1 3.5 4-1zM12 15l-1.5 3h3z'/%3E%3C/svg%3E");
+}
+@keyframes confirm {
+  from {
+    transform: translateX(-50%) scale(1.25);
+    opacity: 0;
+  }
+}
+/* Four arms on the true spread cone; their colour comes from the player's setting and the ink
+   edge keeps them legible on anything. */
+#crosshair {
+  /* Set from the live hip spread; the arms open as accuracy drops. */
+  --gap: 6px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+#crosshair i {
+  position: absolute;
+  left: -1px;
+  top: -9px;
+  width: 2px;
+  height: 9px;
+  background: var(--crosshair-color, #a7ead4);
+  box-shadow: 0 0 0 1px rgba(13, 26, 35, 0.75);
+  transform: translateY(calc(-1 * var(--gap)));
+}
+#crosshair i:nth-child(2) {
+  top: 0;
+  transform: translateY(var(--gap));
+}
+#crosshair i:nth-child(3) {
+  left: -9px;
+  top: -1px;
+  width: 9px;
+  height: 2px;
+  transform: translateX(calc(-1 * var(--gap)));
+}
+#crosshair i:nth-child(4) {
+  left: 0;
+  top: -1px;
+  width: 9px;
+  height: 2px;
+  transform: translateX(var(--gap));
+}
+/* Reflex sight dot, fixed on the point of aim. Kept small so it never covers a target. */
+#reddot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  opacity: 0;
+  background: #ff2a18;
+  box-shadow: 0 0 0 1px rgba(60, 0, 0, 0.55);
+}
+/* Four shards on the diagonals: thin and pale on a body hit, amber on a headshot, red, longer
+   and doubled on a kill. */
+#hitmarker {
+  /* Distance from the centre to the inner end of each shard; animated per frame. */
+  --reach: 6px;
+  --tick: #ffffff;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  /* Ink edge around the clipped shards. */
+  filter: drop-shadow(0 0 1px #0d1a23) drop-shadow(0 0 1px #0d1a23); /* taste-skill-ignore: legibility over bright scenes */
+}
+#hitmarker i {
+  position: absolute;
+  left: -2px;
+  top: -12px;
+  width: 4px;
+  height: 12px;
+  background: var(--tick);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: 50% 100%;
+  transform: rotate(var(--turn)) translateY(calc(-1 * var(--reach)))
+    scale(var(--size, 1));
+}
+#hitmarker i:nth-child(1) {
+  --turn: 45deg;
+}
+#hitmarker i:nth-child(2) {
+  --turn: 135deg;
+}
+#hitmarker i:nth-child(3) {
+  --turn: 225deg;
+}
+#hitmarker i:nth-child(4) {
+  --turn: 315deg;
+}
+#hitmarker[data-kind="head"] {
+  --tick: #ffc21a;
+  --size: 1.25;
+}
+#hitmarker[data-kind="kill"] {
+  --tick: #ff3b30;
+  --size: 1.7;
+}
+/* Direction of incoming fire: a facetted chevron turned towards the shooter each frame. */
+#hurtDir {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+}
+#hurtDir svg {
+  position: absolute;
+  left: -80px;
+  top: calc(-1 * min(31vh, 230px));
+  width: 160px;
+  height: 32px;
+  overflow: visible;
+}
+#hurtDir path {
+  fill: #ff4a45;
+}
+#hurtDir .shade {
+  fill: #d92f36;
+}
+#hurtDir .edge {
+  fill: var(--ink-deep);
+  stroke: var(--ink-deep);
+  stroke-width: 5;
+}
+/* Being hit: red facets close in from the corners. The HUD drives the opacity. */
+#damage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90' preserveAspectRatio='none'%3E%3Cg fill='%23d92f36'%3E%3Cpath d='M0 0h46L14 13 0 34z' fill-opacity='.8'/%3E%3Cpath d='M160 0h-46l32 13 14 21z' fill-opacity='.7'/%3E%3Cpath d='M0 90h46L14 77 0 56z' fill-opacity='.7'/%3E%3Cpath d='M160 90h-46l32-13 14-21z' fill-opacity='.8'/%3E%3Cpath d='M0 0h160L122 3 38 4zM0 90h160l-38-3-84-1zM0 0v90l3-24-1-44zM160 0v90l-3-24 1-44z' fill-opacity='.5'/%3E%3C/g%3E%3C/svg%3E")
+    center / 100% 100%;
+}
+/* The low-poly world is lit in flat planes; no film grade goes over it. */
+#grade {
+  display: none;
+}
+/* Suppression: incoming fire closes the edges of vision in. Opacity is set per frame. */
+#suppression {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 28%,
+    rgba(13, 26, 35, 0.5) 62%,
+    rgba(13, 26, 35, 0.9) 100%
+  );
+}
+/* Scope: a clear round lens in a solid ink surround. */
+#scope {
+  --lens: min(37vh, 37vw);
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    transparent var(--lens),
+    #0d1a23 calc(var(--lens) + 1px) calc(var(--lens) + 7px),
+    rgba(20, 36, 47, 0.93) calc(var(--lens) + 8px)
+  );
+}
+#scope svg {
+  position: absolute;
+  left: calc(50% - var(--lens));
+  top: calc(50% - var(--lens));
+  width: calc(var(--lens) * 2);
+  height: calc(var(--lens) * 2);
+}
+#scope path {
+  fill: none;
+  stroke: #0d1a23;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+#scope .edge {
+  stroke: rgba(244, 241, 230, 0.7);
+  stroke-width: 3.5px;
+}
+#scope .post {
+  stroke-width: 4px;
+}
+#scope::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2px);
+  top: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  background: #ff3b1f;
+}
+
+/* ---------- Eliminated ---------- */
+#death {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  background: rgba(13, 26, 35, 0.55);
+  pointer-events: none;
+}
+.death-card {
+  display: grid;
+  justify-items: center;
+  min-width: 400px;
+  background: linear-gradient(118deg, var(--facet) 0 44%, var(--ink) 44.2%);
+  clip-path: polygon(
+    20px 0,
+    100% 0,
+    100% calc(100% - 20px),
+    calc(100% - 20px) 100%,
+    0 100%,
+    0 20px
+  );
+}
+#death p {
+  justify-self: stretch;
+  margin-bottom: 14px;
+  padding: 9px 30px;
+  background: #a81f27;
+  font-family: var(--display);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+#death span {
+  font-size: 15px;
+  font-weight: 500;
+}
+#death strong {
+  font-family: var(--display);
+  font-size: 104px;
+  font-weight: 700;
+  line-height: 100px;
+  color: var(--go);
+}
+#deathNote {
+  margin-bottom: 16px;
+  color: var(--paper-dim);
+}
+
+/* ---------- Touch controls: the container passes events through; children opt back in ---------- */
+#touch {
+  /* The right-thumb cluster hangs off FIRE with 12 px between every pair of buttons. Reload
+     never touches FIRE, so a missed shot cannot start a reload. */
+  --right: max(26px, calc(env(safe-area-inset-right) + 12px));
+  --left: max(26px, calc(env(safe-area-inset-left) + 12px));
+  --low: 30px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#touch button {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1px;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  /* Two-tone edge: the pale line reads on dark walls, the ink one on bright sky. */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cpath d='M17 1h22l16 16v22L39 55H17L1 39V17z' fill='%2314242f' fill-opacity='.8' stroke='%230d1a23' stroke-width='2'/%3E%3Cpath d='M17.5 2.500h21l15 15v21l-15 15h-21l-15-15v-21z' fill='none' stroke='%23f4f1e6' stroke-opacity='.75' stroke-width='1.5'/%3E%3C/svg%3E")
+    center / 100% 100%;
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 13px;
+  pointer-events: auto;
+  touch-action: none;
+}
+#touch .ico {
+  width: 21px;
+  height: 21px;
+}
+#touch button:active {
+  transform: scale(0.94);
+}
+/* Reserve a right-side drag surface for looking independently of the left joystick. */
+#lookZone {
+  position: absolute;
+  right: 0;
+  top: 70px;
+  bottom: 0;
+  width: 58%;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* The joystick knob is translated by input logic while the outer hit region stays fixed. */
+#joystick {
+  position: absolute;
+  left: var(--left);
+  bottom: var(--low);
+  width: 116px;
+  height: 116px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 116 116'%3E%3Cpath d='M35 1h46l34 34v46l-34 34H35L1 81V35z' fill='%2314242f' fill-opacity='.62' stroke='%230d1a23' stroke-width='2'/%3E%3Cpath d='M35.5 2.500h45l33 33v45l-33 33h-45l-33-33v-45z' fill='none' stroke='%23f4f1e6' stroke-opacity='.7' stroke-width='1.5'/%3E%3Cpath d='m58 8 8 9H50zM58 108l8-9H50zM8 58l9-8v16zM108 58l-9-8v16z' fill='%23f4f1e6'/%3E%3C/svg%3E")
+    center / 100% 100%;
+  pointer-events: auto;
+  touch-action: none;
+}
+#joystick i {
+  position: absolute;
+  left: 35px;
+  top: 35px;
+  width: 46px;
+  height: 46px;
+  background: linear-gradient(118deg, #ffffff 0 48%, #cdd8dc 48.4%);
+  clip-path: polygon(
+    30% 0,
+    70% 0,
+    100% 30%,
+    100% 70%,
+    70% 100%,
+    30% 100%,
+    0 70%,
+    0 30%
+  );
+}
+#touch #fire {
+  right: var(--right);
+  bottom: var(--low);
+  width: 84px;
+  height: 84px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 84'%3E%3Cpath d='M25 1h34l24 24v34L59 83H25L1 59V25z' fill='%23a5361a' fill-opacity='.92' stroke='%230d1a23' stroke-width='2'/%3E%3Cpath d='M25.5 2.500h33l23 23v33l-23 23h-33l-23-23v-33z' fill='none' stroke='%23ffa07c' stroke-width='2'/%3E%3C/svg%3E");
+  font-size: 13px;
+  line-height: 16px;
+}
+#touch #fire .ico {
+  width: 30px;
+  height: 30px;
+}
+#aim {
+  right: calc(var(--right) + 96px);
+  bottom: calc(var(--low) + 14px);
+}
+#jump {
+  right: var(--right);
+  bottom: calc(var(--low) + 96px);
+}
+#crouch {
+  right: calc(var(--right) + 68px);
+  bottom: calc(var(--low) + 96px);
+}
+#reload {
+  right: calc(var(--right) + 136px);
+  bottom: calc(var(--low) + 96px);
+}
+#switch {
+  right: var(--right);
+  bottom: calc(var(--low) + 164px);
+}
+/* Sprint lock sits above the stick, where the movement thumb can tap it before a run. */
+#sprint {
+  left: calc(var(--left) + 30px);
+  bottom: calc(var(--low) + 128px);
+}
+/* Toggles (aim, crouch, sprint) stay lit while they are on; so does Reload when it is due. */
+#touch button[aria-pressed="true"],
+[data-ammo="low"] ~ #touch #reload,
+[data-ammo="empty"] ~ #touch #reload {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cpath d='M17 1h22l16 16v22L39 55H17L1 39V17z' fill='%23ffc21a' stroke='%230d1a23' stroke-width='2'/%3E%3C/svg%3E");
+  color: var(--ink-deep);
+}
+
+/* ---------- Touch HUD: the thumbs own the bottom corners ---------- */
+.touch-mode #hint,
+.touch-mode #slots,
+.touch-mode #weaponShape,
+.touch-mode #weaponName,
+.touch-mode #reloadState,
+.touch-mode #healthLabel,
+.touch-mode #stats,
+.touch-mode .map-label,
+.touch-mode .hud-side span,
+.touch-mode .health small {
+  display: none;
+}
+.touch-mode .hud-corner {
+  left: max(12px, env(safe-area-inset-left));
+  top: 8px;
+}
+.touch-mode .map-plate {
+  --map-scale: 0.62;
+  padding: 4px;
+}
+.touch-mode .topline {
+  top: 6px;
+  gap: 3px;
+}
+.touch-mode .scoreboard {
+  grid-template-columns: 86px 112px 86px;
+  row-gap: 2px;
+}
+.touch-mode .hud-side {
+  height: 34px;
+  gap: 5px;
+}
+.touch-mode .hud-side.cyan-side {
+  padding: 0 9px 0 18px;
+}
+.touch-mode .hud-side.ember-side {
+  padding: 0 18px 0 9px;
+}
+.touch-mode .hud-side .ico {
+  width: 12px;
+  height: 12px;
+}
+.touch-mode .hud-side b {
+  font-size: 28px;
+  line-height: 34px;
+}
+.touch-mode .clock strong {
+  font-size: 20px;
+  line-height: 19px;
+}
+.touch-mode .clock span {
+  font-size: 10px;
+}
+.touch-mode .limit {
+  height: 4px;
+}
+.touch-mode #compass {
+  width: 230px;
+  height: 21px;
+}
+.touch-mode #compassTape span {
+  top: 4px;
+}
+.touch-mode #heading {
+  height: 21px;
+  font-size: 16px;
+  line-height: 21px;
+}
+/* The sector plates below carry the same bearings, and height is scarce here. */
+.touch-mode [data-mode="conquest"] #compass {
+  height: 21px;
+}
+.touch-mode #compass > b {
+  display: none;
+}
+.touch-mode .hud-button {
+  right: max(12px, env(safe-area-inset-right));
+  top: 8px;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.touch-mode .hud-button span {
+  display: none;
+}
+.touch-mode #objectives > div {
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 6px;
+  width: 126px;
+  padding: 3px 6px 6px 5px;
+}
+.touch-mode #objectives strong {
+  display: none;
+}
+.touch-mode #objectives b {
+  height: 26px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.touch-mode #objectives > div > span,
+.touch-mode #objectives small {
+  grid-column: 2;
+  font-size: 11px;
+  line-height: 14px;
+}
+/* The kill feed moves under the map, clear of both thumbs, and keeps the three newest kills. */
+.touch-mode #feed {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  top: 93px;
+  justify-items: start;
+  gap: 2px;
+}
+.touch-mode #feed > div {
+  height: 21px;
+  gap: 6px;
+  padding: 0 8px;
+  clip-path: none;
+  font-size: 12px;
+}
+.touch-mode #feed img {
+  height: 11px;
+  max-width: 32px;
+}
+.touch-mode [data-mode="conquest"] #feed {
+  top: 113px;
+}
+.touch-mode #feed > div:nth-last-child(n + 4),
+.touch-mode [data-mode="conquest"] #feed > div:nth-last-child(n + 3) {
+  display: none;
+}
+/* Health and ammunition sit side by side in the gap between the stick and the buttons. */
+.touch-mode .bottomline {
+  left: calc(max(26px, env(safe-area-inset-left) + 12px) + 128px);
+  right: calc(max(26px, env(safe-area-inset-right) + 12px) + 164px);
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.touch-mode .health,
+.touch-mode .ammo {
+  flex: 0 1 168px;
+  width: auto;
+  min-width: 0;
+  height: 44px;
+}
+.touch-mode .health {
+  grid-template-columns: 34px 46px minmax(0, 1fr);
+  column-gap: 7px;
+  padding-right: 9px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.touch-mode .health-badge {
+  grid-row: auto;
+  height: 44px;
+}
+.touch-mode .health-badge .ico {
+  width: 20px;
+  height: 20px;
+}
+.touch-mode .health strong {
+  align-self: center;
+  line-height: 32px;
+}
+.touch-mode .health strong b,
+.touch-mode .ammo strong b {
+  font-size: 32px;
+}
+.touch-mode .health-track {
+  grid-column: 3;
+  align-self: center;
+  margin: 0;
+  height: 11px;
+}
+/* Upright gaps: slanted ones turn to hatching at this size. */
+.touch-mode .health-track::after {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 2px),
+    var(--ink) calc(10% - 2px) 10%
+  );
+}
+.touch-mode [data-health="low"] .health-track::after {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(10% - 2px),
+    #64151b calc(10% - 2px) 10%
+  );
+}
+.touch-mode .ammo {
+  align-content: center;
+  padding: 0 9px 0 12px;
+  grid-template-columns: 1fr;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+}
+.touch-mode .ammo strong {
+  line-height: 28px;
+}
+.touch-mode .ammo small {
+  font-size: 18px;
+}
+.touch-mode .pips {
+  grid-column: 1;
+  height: 7px;
+  margin-top: 1px;
+}
+.touch-mode .pips::after {
+  opacity: 0.85;
+}
+.touch-mode #hurtDir svg {
+  left: -55px;
+  width: 110px;
+  height: 22px;
+}
+.touch-mode .death-card {
+  min-width: 290px;
+}
+.touch-mode #notice {
+  top: 66%;
+  font-size: 13px;
+}
+.touch-mode #notice[data-kind="kill"],
+.touch-mode #notice[data-kind="head"] {
+  font-size: 19px;
+  line-height: 22px;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #death p {
+    margin-bottom: 8px;
+    padding: 6px 24px;
+    font-size: 22px;
+    line-height: 26px;
+  }
+  #death strong {
+    font-size: 72px;
+    line-height: 68px;
+  }
+  #deathNote {
+    margin-bottom: 10px;
+  }
+}

@@ -41,6 +41,7 @@ export class Arena {
       this.mapId = map.id;
       this.name = map.name;
       this.bounds = map.bounds;
+      this.look = map.look;
       map.build(this);
     }
   }

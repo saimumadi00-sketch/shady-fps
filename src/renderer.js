@@ -1,6 +1,7 @@
 // WebGL 2 renderer: instanced arena/actors plus a separate animated first-person triangle mesh.
 import { drawCharacter } from "./characters.js";
 import { cameraMatrix } from "./math.js";
+import { SHAPES, SHAPE_NAMES } from "./shapes.js";
 import { gpuPreference, GpuTimer } from "./frame-timings.js";
 import { reloadPose, animateWeapon } from "./reload-animation.js";
 import { weaponMesh, weaponAim } from "./weapon-models.js";
@@ -25,22 +26,35 @@ layout(location=6) in float pitch;
 layout(location=7) in float roll;
 uniform mat4 vp;uniform vec3 eye;
 out vec3 tint;out float dist;out vec3 surfacePosition;out vec3 surfaceNormal;
-void main(){float c=cos(angle),s=sin(angle);float cp=cos(pitch),sp=sin(pitch);float cr=cos(roll),sr=sin(roll);mat3 rot=mat3(c,0,-s,0,1,0,s,0,c)*mat3(1,0,0,0,cp,sp,0,-sp,cp)*mat3(cr,sr,0,-sr,cr,0,0,0,1);vec3 world=rot*(vertex*size)+offset;vec3 n=normalize(rot*normal);tint=color;surfacePosition=world;surfaceNormal=n;dist=length(world-eye);gl_Position=vp*vec4(world,1.);}`;
+void main(){float c=cos(angle),s=sin(angle);float cp=cos(pitch),sp=sin(pitch);float cr=cos(roll),sr=sin(roll);mat3 rot=mat3(c,0,-s,0,1,0,s,0,c)*mat3(1,0,0,0,cp,sp,0,-sp,cp)*mat3(cr,sr,0,-sr,cr,0,0,0,1);vec3 world=rot*(vertex*size)+offset;vec3 n=normalize(rot*(normal/max(abs(size),vec3(1e-4))));tint=color;surfacePosition=world;surfaceNormal=n;dist=length(world-eye);gl_Position=vp*vec4(world,1.);}`;
 // Distance fog blends distant geometry into the sky color without textures or postprocessing.
 const FS = `#version 300 es
 precision highp float;
 in vec3 tint;in float dist;in vec3 surfacePosition;in vec3 surfaceNormal;
-uniform float surfaceDetail;uniform float firstPerson;uniform float muzzle;uniform vec3 eye;out vec4 pixel;
+uniform float surfaceDetail;uniform float firstPerson;uniform float muzzle;uniform vec3 eye;
+// Maps with their own look: vivid 1 switches to clean flat colour, backdrop 1 draws the sky.
+uniform float vivid;uniform float backdrop;uniform vec3 zenith;uniform vec3 horizon;out vec4 pixel;
 void main(){
+  if(backdrop>.5){
+    // Flat colour bands from horizon to zenith, and a hard-edged sun disc.
+    vec3 ray=normalize(surfacePosition-eye);
+    float band=floor(clamp(ray.y*1.7,0.,1.)*9.)/9.;
+    vec3 air=mix(horizon,zenith,pow(band,.75));
+    float glow=dot(ray,normalize(vec3(-.8,.42,.35)));
+    air=mix(air,vec3(1.,.93,.78),.35*step(.975,glow));
+    pixel=vec4(mix(air,vec3(1.,.97,.86),step(.992,glow)),1.);
+    return;
+  }
   vec3 n=normalize(surfaceNormal);
   vec3 sunDir=normalize(vec3(-.45,.8,.35));
   float sun=max(0.,dot(n,sunDir));
   float sky=.5+.5*n.y;
   // Overcast field light: dim, cool ambient under a low, slightly warm sun.
   vec3 lighting=mix(vec3(.20,.22,.22),vec3(.43,.47,.50),sky)+vec3(.74,.68,.57)*sun;
+  lighting=mix(lighting,mix(vec3(.42,.40,.46),vec3(.56,.62,.70),sky)+vec3(.62,.52,.36)*sun,vivid*(1.-firstPerson));
   // Restrained grain avoids the previous cloudy concrete pattern.
   float grain=fract(sin(dot(floor(surfacePosition*95.),vec3(12.9898,78.233,39.425)))*43758.5453)-.5;
-  float variation=1.+surfaceDetail*grain*.018;
+  float variation=1.+surfaceDetail*(1.-vivid)*grain*.018;
   // Fade the grain at distance to avoid sparkling on low-resolution displays.
   variation=mix(1.,variation,1.-smoothstep(8.,35.,dist));
   // Walls darken toward the ground, where dirt and contact shadow gather.
@@ -48,7 +62,7 @@ void main(){
   baseShade=mix(baseShade,1.,max(firstPerson,abs(n.y)));
   float luminance=dot(tint,vec3(.2126,.7152,.0722));
   // Muted, weathered colour in the world; the gun and hands keep theirs.
-  vec3 material=mix(tint,vec3(luminance),.3*(1.-firstPerson));
+  vec3 material=mix(tint,vec3(luminance),.3*(1.-vivid)*(1.-firstPerson));
   vec3 shaded=material*lighting*variation*baseShade;
   // The local muzzle flash lights nearby surfaces for the instant of each shot.
   vec3 toEye=normalize(eye-surfacePosition);
@@ -61,10 +75,11 @@ void main(){
   shaded+=vec3(.075)*steel*pow(max(0.,dot(n,halfLight)),24.);
   // Gentle filmic contrast and a faint olive cast, like graded field footage.
   vec3 c=clamp(shaded,0.,1.);
-  shaded=mix(c,c*c*(3.-2.*c),.4)*vec3(.97,1.,.955);
+  float clean=vivid*(1.-firstPerson);
+  shaded=mix(c,c*c*(3.-2.*c),.4)*mix(vec3(.97,1.,.955),vec3(1.),clean);
   // Haze closes in sooner than clear air would, flattening distant cover into the sky.
   float fog=smoothstep(18.,85.,dist)*(1.-firstPerson);
-  pixel=vec4(mix(shaded,vec3(.5,.55,.56),fog*.72),1.);
+  pixel=vec4(mix(shaded,mix(vec3(.5,.55,.56),horizon,vivid),fog*mix(.72,.6,vivid)),1.);
 }`;
 // The gun and hands use a narrower field of view than the world, as shooters do: it keeps the
 // weapon from stretching toward the screen centre and lets it sit close without distortion.
@@ -79,7 +94,10 @@ export class Renderer {
     this.canvas = canvas;
     this.arena = arena;
     this.matrix = new Float32Array(16);
-    this.dynamic = new Float32Array(1024 * 11);
+    // Moving instances are grouped by shape: one buffer and one draw call each.
+    this.dynamic = Object.fromEntries(
+      SHAPE_NAMES.map((s) => [s, new Float32Array(1024 * 11)]),
+    );
     this.weaponModels = new Map();
     this.drawCalls = 0;
     this.initialize();
@@ -123,88 +141,71 @@ export class Renderer {
     this.surfaceDetail = gl.getUniformLocation(this.program, "surfaceDetail");
     this.firstPerson = gl.getUniformLocation(this.program, "firstPerson");
     this.muzzle = gl.getUniformLocation(this.program, "muzzle");
-    const vertices = [];
-    // Describe the six cube faces once; indexed corner expansion emits two triangles per face.
-    const faces = [
-      [
-        [1, 0, 0],
-        [
-          [0.5, -0.5, -0.5],
-          [0.5, 0.5, -0.5],
-          [0.5, 0.5, 0.5],
-          [0.5, -0.5, 0.5],
-        ],
-      ],
-      [
-        [-1, 0, 0],
-        [
-          [-0.5, -0.5, 0.5],
-          [-0.5, 0.5, 0.5],
-          [-0.5, 0.5, -0.5],
-          [-0.5, -0.5, -0.5],
-        ],
-      ],
-      [
-        [0, 1, 0],
-        [
-          [-0.5, 0.5, -0.5],
-          [-0.5, 0.5, 0.5],
-          [0.5, 0.5, 0.5],
-          [0.5, 0.5, -0.5],
-        ],
-      ],
-      [
-        [0, -1, 0],
-        [
-          [-0.5, -0.5, 0.5],
-          [-0.5, -0.5, -0.5],
-          [0.5, -0.5, -0.5],
-          [0.5, -0.5, 0.5],
-        ],
-      ],
-      [
-        [0, 0, 1],
-        [
-          [0.5, -0.5, 0.5],
-          [0.5, 0.5, 0.5],
-          [-0.5, 0.5, 0.5],
-          [-0.5, -0.5, 0.5],
-        ],
-      ],
-      [
-        [0, 0, -1],
-        [
-          [-0.5, -0.5, -0.5],
-          [-0.5, 0.5, -0.5],
-          [0.5, 0.5, -0.5],
-          [0.5, -0.5, -0.5],
-        ],
-      ],
-    ];
-    for (const [normal, corners] of faces)
-      for (const i of [0, 1, 2, 0, 2, 3])
-        vertices.push(...corners[i], ...normal);
-    this.vertex = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertex);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-    this.staticData = new Float32Array(this.arena.boxes.length * 11);
-    this.arena.boxes.forEach((b, i) =>
-      this.write(this.staticData, i, b.x, b.y, b.z, b.w, b.h, b.d, b.color, 0),
-    );
-    this.staticBatch = this.batch(this.staticData, gl.STATIC_DRAW);
-    this.dynamicBatch = this.batch(this.dynamic, gl.DYNAMIC_DRAW);
+    this.backdrop = gl.getUniformLocation(this.program, "backdrop");
+    const look = this.arena.look;
+    gl.uniform1f(gl.getUniformLocation(this.program, "vivid"), look ? 1 : 0);
+    if (look)
+      for (const name of ["zenith", "horizon"])
+        gl.uniform3f(gl.getUniformLocation(this.program, name), ...look[name]);
+    this.staticBatches = [];
+    this.dynamicBatches = {};
+    for (const shape of SHAPE_NAMES) {
+      const vertices = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+      gl.bufferData(gl.ARRAY_BUFFER, SHAPES[shape], gl.STATIC_DRAW);
+      if (shape === "sphere" && look) {
+        this.sky = {
+          vao: gl.createVertexArray(),
+          count: SHAPES.sphere.length / 6,
+        };
+        gl.bindVertexArray(this.sky.vao);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      }
+      const count = SHAPES[shape].length / 6,
+        boxes = this.arena.boxes.filter(
+          (b) => !b.hidden && (b.shape || "box") === shape,
+        );
+      if (boxes.length) {
+        const data = new Float32Array(boxes.length * 11);
+        boxes.forEach((b, i) =>
+          this.write(
+            data,
+            i,
+            b.x,
+            b.y,
+            b.z,
+            b.w,
+            b.h,
+            b.d,
+            b.color,
+            b.angle,
+            b.pitch,
+          ),
+        );
+        const batch = this.batch(vertices, count, data, gl.STATIC_DRAW);
+        batch.instances = boxes.length;
+        this.staticBatches.push(batch);
+      }
+      this.dynamicBatches[shape] = this.batch(
+        vertices,
+        count,
+        this.dynamic[shape],
+        gl.DYNAMIC_DRAW,
+      );
+    }
     this.weaponModels.clear();
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.clearColor(0.5, 0.55, 0.56, 1);
   }
-  // Create a VAO with shared cube vertices and per-instance position, size, color, and yaw.
-  batch(data, usage) {
+  // Create a VAO with a shape's vertices and per-instance position, size, color, yaw and pitch.
+  batch(vertices, count, data, usage) {
     const g = this.gl,
       vao = g.createVertexArray(),
       buffer = g.createBuffer();
     g.bindVertexArray(vao);
-    g.bindBuffer(g.ARRAY_BUFFER, this.vertex);
+    g.bindBuffer(g.ARRAY_BUFFER, vertices);
     for (let i = 0; i < 2; i++) {
       g.enableVertexAttribArray(i);
       g.vertexAttribPointer(i, 3, g.FLOAT, false, 24, i * 12);
@@ -223,9 +224,9 @@ export class Renderer {
       );
       g.vertexAttribDivisor(i, 1);
     }
-    return { vao, buffer };
+    return { vao, buffer, count };
   }
-  // Pack one cube instance into eleven floats, matching the attribute stride configured in batch().
+  // Pack one shape instance into eleven floats, matching the attribute stride configured in batch().
   write(array, i, x, y, z, w, h, d, color, angle = 0, pitch = 0) {
     const k = i * 11;
     array[k] = x;
@@ -259,7 +260,20 @@ export class Renderer {
       g.bindBuffer(g.ARRAY_BUFFER, batch.buffer);
       g.bufferSubData(g.ARRAY_BUFFER, 0, data, 0, count * 11);
     }
-    g.drawArraysInstanced(g.TRIANGLES, 0, 36, count);
+    g.drawArraysInstanced(g.TRIANGLES, 0, batch.count, count);
+    this.drawCalls++;
+  }
+  // A shell around the camera, just inside the far plane; drawn after the world it sits behind.
+  drawSky(cam) {
+    const g = this.gl;
+    g.uniform1f(this.backdrop, 1);
+    g.bindVertexArray(this.sky.vao);
+    g.vertexAttrib3f(1, 0, 1, 0);
+    g.vertexAttrib3f(2, cam.x, cam.y, cam.z);
+    g.vertexAttrib3f(3, 200, 200, 200);
+    for (const attribute of [5, 6, 7]) g.vertexAttrib1f(attribute, 0);
+    g.drawArrays(g.TRIANGLES, 0, this.sky.count);
+    g.uniform1f(this.backdrop, 0);
     this.drawCalls++;
   }
   // Draw the world, actors/effects, then a camera-relative weapon with its own depth layer.
@@ -371,9 +385,27 @@ export class Renderer {
     );
     g.uniformMatrix4fv(this.vp, false, this.matrix);
     g.uniform3f(this.eye, cam.x, cam.y, cam.z);
-    this.draw(this.staticBatch, this.arena.boxes.length);
-    let n = 0;
-    const add = (...args) => this.write(this.dynamic, n++, ...args);
+    for (const batch of this.staticBatches) this.draw(batch, batch.instances);
+    if (this.arena.look) this.drawSky(cam);
+    const used = Object.fromEntries(SHAPE_NAMES.map((s) => [s, 0])),
+      capacity = this.dynamic.box.length / 11;
+    // `shape` is a name from shapes.js; instances past a shape's capacity are dropped.
+    const add = (x, y, z, w, h, d, color, angle, pitch, shape = "box") => {
+      if (used[shape] < capacity)
+        this.write(
+          this.dynamic[shape],
+          used[shape]++,
+          x,
+          y,
+          z,
+          w,
+          h,
+          d,
+          color,
+          angle,
+          pitch,
+        );
+    };
     for (const s of game.match.sectors || []) {
       const color = s.contested
         ? [1, 0.85, 0.3]
@@ -398,13 +430,10 @@ export class Renderer {
         continue;
       drawCharacter(add, a, time, quality.shadows, true);
     }
-    // Respect the adaptive visual-effect budget and the instance buffer's capacity.
-    const capacity = this.dynamic.length / 11;
-    this.fx.draw(
-      (...args) => n < capacity && add(...args),
-      Math.min(quality.effects * 5, capacity - n),
-    );
-    this.draw(this.dynamicBatch, n, this.dynamic);
+    // Respect the adaptive visual-effect budget.
+    this.fx.draw(add, quality.effects * 5);
+    for (const shape of SHAPE_NAMES)
+      this.draw(this.dynamicBatches[shape], used[shape], this.dynamic[shape]);
     if (inGame && p.alive && game.match.state !== "ended" && !this.scoped) {
       // Keep nearby world geometry from clipping through the first-person weapon.
       g.clear(g.DEPTH_BUFFER_BIT);

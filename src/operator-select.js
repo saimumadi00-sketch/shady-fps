@@ -1,22 +1,21 @@
-// The specimen plate: the selected operator at full height holding their class weapon, the
-// squad dimmed behind, file tabs for the roster, and call-outs joined to the kit by leader
-// lines. Mission and Settings open in a drawer over the plate. It drives the existing
-// #loadoutClass and #startingWeapon selects, so the game logic is unchanged.
+// The operator screen: the selected operator at full height holding their class weapon, the
+// other three behind, and portrait cards for the roster. Mission and Settings open in a drawer
+// over it. It drives the existing #loadoutClass and #startingWeapon selects, so the game logic
+// is unchanged.
 import { drawOperator } from "./operator-render.js";
 import { OPERATORS, OPERATOR_ORDER, weaponRatings } from "./operators.js";
 import { SIDEARM, LOADOUTS } from "./loadouts.js";
 import { WEAPONS } from "./weapons.js";
 
 const $ = (id) => document.getElementById(id);
-const SVG = "http://www.w3.org/2000/svg";
 
-export function initOperatorSelect() {
+export function initOperatorSelect({ onMission = () => {} } = {}) {
   const select = $("loadoutClass"),
     list = $("operatorList"),
     stage = $("operatorStage");
   if (!select || !list || !stage) return { showTab() {}, refresh() {} };
 
-  // ---- Roster: file tabs
+  // ---- Roster: one portrait card per operator
   const tabs = new Map();
   for (const id of OPERATOR_ORDER) {
     const op = OPERATORS[id],
@@ -34,7 +33,11 @@ export function initOperatorSelect() {
     const key = document.createElement("kbd");
     key.textContent = op.key;
     key.setAttribute("aria-hidden", "true");
-    tab.append(name, role, gun, key);
+    const portrait = document.createElement("canvas");
+    portrait.width = portrait.height = 192;
+    portrait.setAttribute("aria-hidden", "true");
+    drawOperator(portrait, id, { view: "portrait", yaw: -0.35 });
+    tab.append(portrait, name, role, gun, key);
     tab.setAttribute(
       "aria-label",
       `${op.codename}, ${LOADOUTS[id].name}, ${WEAPONS[LOADOUTS[id].primary].label}`,
@@ -75,13 +78,13 @@ export function initOperatorSelect() {
     if (id) choose(id, true);
   });
 
-  // ---- Plate: drawn on demand at the canvas's display size; drag or arrow keys turn it.
+  // ---- Stage: drawn on demand at the canvas's display size; drag or arrow keys turn it.
   let yaw = -0.4,
+    // Extra turn while a newly picked operator swings round to face the player.
+    swing = 0,
     drag = null,
     queued = 0;
-  const plate = stage.parentElement,
-    leaders = $("leaders"),
-    callouts = [...document.querySelectorAll(".callout[data-anchor]")];
+  const plate = stage.parentElement;
   function size() {
     const r = stage.getBoundingClientRect(),
       dpr = Math.min(2, window.devicePixelRatio || 1),
@@ -91,107 +94,47 @@ export function initOperatorSelect() {
       stage.width = w;
       stage.height = h;
     }
-    return { r, dpr };
   }
-  // Where the operator stands across the plate: left of the call-outs, or centred when the
-  // call-outs stack below on narrow screens.
+  // Where the operator stands across the stage: midway between the roster and the weapon
+  // panel, or centred when the panel stacks below on narrow screens.
   const frameX = () => {
     const c = $("panel-loadout").getBoundingClientRect(),
       r = stage.getBoundingClientRect();
     if (!r.width) return 0.4;
     const side = c.left > r.left + r.width * 0.45 && c.top < r.bottom - 40;
-    return side
-      ? Math.min(0.42, Math.max(0.24, (c.left - r.left) / r.width - 0.17))
-      : 0.5;
+    return side ? ((c.left - r.left) / r.width) * 0.56 : 0.5;
   };
   function paint() {
     queued = 0;
     if ($("menu").hidden) return;
-    const { r, dpr } = size();
-    const id = select.value,
-      { anchors } = drawOperator(stage, id, {
-        yaw,
-        weapon: Number($("startingWeapon").value) || LOADOUTS[id].primary,
-        finish: $("finish").value,
-        optic: $("optic").value,
-        frameX: frameX(),
-        // The showcase is the chosen operator alone, in front of their name.
-        squad: [],
-      });
-    drawLeaders(anchors, r, dpr);
+    size();
+    const id = select.value;
+    drawOperator(stage, id, {
+      yaw: yaw + swing,
+      // In a private room the uniform carries your team's colours.
+      team: $("roomPanel").hidden ? 0 : Number($("roomTeam").value),
+      weapon: Number($("startingWeapon").value) || LOADOUTS[id].primary,
+      finish: $("finish").value,
+      optic: $("optic").value,
+      frameX: frameX(),
+      squad: OPERATOR_ORDER.filter((k) => k !== id),
+    });
   }
   const repaint = () => {
     if (!queued) queued = requestAnimationFrame(paint);
   };
-  // Leader lines, field-manual style: from a square terminal on the kit straight out to a
-  // spine beside the call-out column, along it, and into the call-out. Spines step apart so
-  // no two lines share a run. When the call-outs stack under the figure (narrow screens) each
-  // line runs left from its terminal to a gutter at the plate edge, down, and into its
-  // call-out from the left.
-  function drawLeaders(anchors, r, dpr) {
-    const p = plate.getBoundingClientRect();
-    leaders.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`);
-    leaders.replaceChildren();
-    if (!$("opsDrawer").hidden) return;
-    const beside = [],
-      below = [];
-    for (const el of callouts) {
-      const a = anchors[el.dataset.anchor];
-      const box = el.getBoundingClientRect();
-      if (!a || !box.width) continue;
-      const ax = a[0] / dpr + r.left - p.left,
-        ay = a[1] / dpr + r.top - p.top,
-        bx = box.left - p.left,
-        by = box.top - p.top + Math.min(20, box.height / 2);
-      // Never to a call-out scrolled out of its column.
-      if (by < 0 || by > p.height) continue;
-      // Stacked under the figure (narrow screens): the call-out starts at the plate's edge.
-      const stacked = bx < 60 && box.top - p.top > ay + 24;
-      if (stacked) below.push({ ax, ay, bx, by });
-      else if (bx >= ax + 16) beside.push({ ax, ay, bx, by });
-    }
-    const draw = (points, ax, ay) => {
-      const line = document.createElementNS(SVG, "polyline");
-      line.setAttribute("points", points.map((q) => q.join(",")).join(" "));
-      const dot = document.createElementNS(SVG, "rect");
-      dot.setAttribute("x", ax - 3.5);
-      dot.setAttribute("y", ay - 3.5);
-      dot.setAttribute("width", 7);
-      dot.setAttribute("height", 7);
-      leaders.append(line, dot);
-    };
-    // Lines that travel furthest vertically take the outermost spines.
-    beside
-      .sort((u, v) => Math.abs(u.by - u.ay) - Math.abs(v.by - v.ay))
-      .forEach(({ ax, ay, bx, by }, i) => {
-        const spine = Math.max(ax + 16, bx - 14 - i * 7);
-        draw(
-          [
-            [ax, ay],
-            [spine, ay],
-            [spine, by],
-            [bx, by],
-          ],
-          ax,
-          ay,
-        );
-      });
-    // Below: the lowest call-out takes the outermost gutter, so the runs nest.
-    below.sort((u, v) => u.by - v.by);
-    below.forEach(({ ax, ay, bx, by }, k) => {
-      const step = Math.min(4, Math.max(2, (bx - 4) / below.length)),
-        gutter = 2 + (below.length - 1 - k) * step;
-      draw(
-        [
-          [ax, ay],
-          [gutter, ay],
-          [gutter, by],
-          [bx, by],
-        ],
-        ax,
-        ay,
-      );
-    });
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  function turnIn() {
+    if (still.matches || document.body.classList.contains("reduced-motion"))
+      return;
+    const from = performance.now(),
+      step = (now) => {
+        const left = 1 - Math.min(1, (now - from) / 280);
+        swing = -0.9 * left ** 3;
+        paint();
+        if (left) requestAnimationFrame(step);
+      };
+    requestAnimationFrame(step);
   }
   stage.addEventListener("pointerdown", (e) => {
     drag = e.clientX;
@@ -214,7 +157,6 @@ export function initOperatorSelect() {
     repaint();
   });
   new ResizeObserver(repaint).observe(plate);
-  $("panel-loadout").addEventListener("scroll", repaint, { passive: true });
   new MutationObserver(() => !$("menu").hidden && repaint()).observe(
     $("menu"),
     {
@@ -222,7 +164,7 @@ export function initOperatorSelect() {
       attributeFilter: ["hidden"],
     },
   );
-  for (const id of ["startingWeapon", "finish", "optic"])
+  for (const id of ["startingWeapon", "finish", "optic", "roomTeam"])
     $(id).addEventListener("change", () => {
       renderKit();
       repaint();
@@ -266,14 +208,17 @@ export function initOperatorSelect() {
     renderKit();
     repaint();
   }
-  select.addEventListener("change", sync);
+  select.addEventListener("change", () => {
+    sync();
+    turnIn();
+  });
   new MutationObserver(sync).observe(select, {
     attributes: true,
     attributeFilter: ["disabled"],
   });
   sync();
 
-  // ---- Operator / Mission / Settings: the plate is the operator view; the other two open
+  // ---- Operator / Mission / Settings: the stage is the operator view; the other two open
   // in the drawer over it.
   const names = ["loadout", "mission", "settings"];
   function showTab(name, focus = false) {
@@ -286,6 +231,7 @@ export function initOperatorSelect() {
       if (on && focus) tab.focus();
     }
     $("opsDrawer").hidden = name === "loadout";
+    if (name === "mission") onMission();
     repaint();
   }
   for (const t of names)
