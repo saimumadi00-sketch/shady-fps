@@ -5,6 +5,7 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { networkInterfaces } from "node:os";
 import { RoomService } from "./rooms.mjs";
+import { INTRO_SECONDS } from "../src/match-intro.js";
 import { recordSentSnapshot } from "./hit-rewind.mjs";
 const TYPES = {
   ".html": "text/html",
@@ -270,6 +271,7 @@ if (
 ) {
   const { server, close } = createMultiplayerServer({
     service: new RoomService({
+      introSeconds: INTRO_SECONDS,
       idleTimeoutMs: Number(process.env.IDLE_TIMEOUT_MS || 5 * 60 * 1000),
     }),
   });

@@ -22,6 +22,8 @@ await page.evaluate(() => {
     apply = g.damage.apply.bind(g.damage);
   g.damage.apply = (target, ...rest) =>
     target === g.player ? false : apply(target, ...rest);
+  // Some spawns face a wall, and running into one rightly ends a slide.
+  Object.assign(g.player, { x: -12, z: 16, yaw: Math.PI / 2 });
 });
 await page.waitForTimeout(800);
 const cdp = await ctx.newCDPSession(page);

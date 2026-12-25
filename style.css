@@ -36,6 +36,16 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Bangla headlines come from the system's own font, scaled to sit like Barlow Condensed. */
+@font-face {
+  font-family: "Bangla Display";
+  src:
+    local("Nirmala UI Bold"), local("NirmalaUI-Bold"),
+    local("Noto Sans Bengali Bold"), local("NotoSansBengali-Bold"),
+    local("Noto Sans Bengali"), local("Kohinoor Bangla Semibold");
+  unicode-range: U+0964-0965, U+0980-09FF;
+  size-adjust: 76%;
+}
 :root {
   --carbon: #0b0d0f;
   --panel: #14181c;
@@ -54,7 +64,9 @@
   --negative: #e5484d;
   --negative-text: #ff8589;
   --scrim: rgba(9, 11, 13, 0.72);
-  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --display:
+    "Barlow Condensed", "Bangla Display", "Arial Narrow", "Roboto Condensed",
+    "Nirmala UI", "Noto Sans Bengali", "Kohinoor Bangla", sans-serif;
   --bar: 60px;
   --cut: 12px;
   /* Names the kept HUD pieces and the scripts still read. */
@@ -77,7 +89,9 @@
   --radius-inner: 2px;
   --radius-control: 2px;
   --control-height: 40px;
-  font-family: "Barlow", system-ui, sans-serif;
+  font-family:
+    "Barlow", "Nirmala UI", "Noto Sans Bengali", "Kohinoor Bangla", system-ui,
+    sans-serif;
   color: var(--bone);
   background: var(--carbon);
   font-synthesis: none;
@@ -405,7 +419,8 @@ progress {
   background: var(--panel);
   clip-path: polygon(28px 0, 100% 0, 100% 100%, 0 100%);
 }
-.bar nav a {
+.bar nav a,
+.bar nav button {
   display: grid;
   place-items: center;
   min-height: 34px;
@@ -415,9 +430,20 @@ progress {
   font-weight: 600;
   text-decoration: none;
 }
-.bar nav a:hover {
+.bar nav a:hover,
+.bar nav button:hover {
   color: var(--bone);
   background: var(--panel-raised);
+}
+.bar nav button {
+  border: 0;
+  background: none;
+  color: var(--signal);
+  cursor: pointer;
+}
+/* Spacing out letters or forcing capitals breaks Bangla's joined script. */
+:lang(bn) {
+  letter-spacing: 0 !important;
 }
 .bar nav a[aria-current="page"] {
   background: var(--bone);
@@ -426,6 +452,7 @@ progress {
 /* Slanted planes clip whatever leaves them, so focus is drawn inside. */
 .ops-tabs button:focus-visible,
 .bar nav a:focus-visible,
+.bar nav button:focus-visible,
 .op-card:focus-visible,
 .map-card:focus-visible,
 #operatorStage:focus-visible {
@@ -1293,6 +1320,7 @@ progress {
   .secondary-button,
   .keycap,
   .bar nav a,
+  .bar nav button,
   .ops-tabs button {
     min-height: 44px;
   }
@@ -1515,7 +1543,8 @@ progress {
     padding: 0 12px 8px;
     clip-path: none;
   }
-  .bar nav a {
+  .bar nav a,
+  .bar nav button {
     flex: 1;
   }
   .ops-tabs {

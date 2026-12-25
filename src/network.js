@@ -206,7 +206,11 @@ export class NetworkClient {
     else p.mag = Math.min(p.mag, mag);
     p.lastMag = mag;
     p.weapon = me.weapon;
+    const intro = g.match.intro;
     Object.assign(g.match, packet.match);
+    // The opening runs on the local clock between snapshots; ignore jitter so it stays smooth.
+    if (g.match.intro > 0 && Math.abs(g.match.intro - intro) < 0.25)
+      g.match.intro = intro;
     g.time = packet.time;
     g.events = packet.events;
     g.effects.items.forEach((e) => (e.life = 0));
@@ -252,7 +256,7 @@ export class NetworkClient {
       p = this.predicted;
     p.cooldown = Math.max(0, p.cooldown - dt);
     p.buffer = Math.max(0, p.buffer - dt);
-    if (!this.ready || !v || !a.alive || !i.active) {
+    if (!this.ready || !v || !a.alive || !i.active || g.match.intro > 0) {
       i.dx = i.dy = 0;
       p.presses = i.firePresses;
       p.buffer = 0;
@@ -310,6 +314,7 @@ export class NetworkClient {
       !this.ready ||
       !this.view ||
       !this.game.player.alive ||
+      this.game.match.intro > 0 ||
       !this.predictMovement
     )
       return;

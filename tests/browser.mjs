@@ -42,21 +42,27 @@ const beforeMove = await page.evaluate(() => ({
   z: __arena.game.player.z,
 }));
 await page.keyboard.down("KeyW");
-await page.waitForTimeout(300);
-await page.keyboard.up("KeyW");
-const afterMove = await page.evaluate(() => ({
-  x: __arena.game.player.x,
-  z: __arena.game.player.z,
-}));
-assert.ok(
-  Math.hypot(afterMove.x - beforeMove.x, afterMove.z - beforeMove.z) > 0.1,
+// Wait for the movement itself: a busy machine may draw few frames in any fixed time.
+await page.waitForFunction(
+  ({ x, z }) =>
+    Math.hypot(__arena.game.player.x - x, __arena.game.player.z - z) > 0.1,
+  beforeMove,
+  { timeout: 5000 },
 );
+await page.keyboard.up("KeyW");
 await page.mouse.down();
 await page.waitForTimeout(420);
 await page.mouse.up();
 assert.ok(await page.evaluate(() => __arena.game.player.ammo[0].mag < 30));
 results.push("Desktop movement and automatic fire");
 await page.screenshot({ path: "artifacts/game-desktop.png" });
+// The opening's team captions once leaked into the scoreboard and pushed the score out of it.
+assert.equal(
+  await page
+    .locator(".hud-side.cyan-side em")
+    .evaluate((e) => getComputedStyle(e, "::before").content),
+  "none",
+);
 await page.keyboard.press("KeyR");
 // A tactical reload keeps the chambered round: magazine + 1.
 await page.waitForFunction(
@@ -84,7 +90,7 @@ assert.equal(await page.evaluate(() => __arena.game.player.weapon), 0);
 results.push("Slot keys, Q and mouse wheel switch within the class inventory");
 await page.evaluate(() => {
   const p = __arena.game.player;
-  Object.assign(p, { x: -18, z: -13, yaw: 1.85, pitch: -0.03 });
+  Object.assign(p, { x: -18, z: 1.5, yaw: 1.5, pitch: -0.03 });
   __arena.input.dx = __arena.input.dy = 0;
 });
 await page.waitForTimeout(250);
@@ -109,14 +115,14 @@ await page.evaluate(() => {
   for (const id of [0, 5]) g.spawns.spawn(g.actors[id]);
   Object.assign(g.player, {
     x: -5,
-    z: -15,
+    z: 16,
     yaw: Math.PI / 2,
     pitch: 0,
     weapon: 0,
     cooldown: 0,
     shield: 0,
   });
-  Object.assign(g.actors[5], { x: 5, z: -15, shield: 0, hp: 26 });
+  Object.assign(g.actors[5], { x: 5, z: 16, shield: 0, hp: 26 });
   g.weapons.fire(g.player, Math.PI / 2, 0, 0);
 });
 assert.equal(await page.evaluate(() => __arena.game.match.scores[0]), 1);
@@ -142,13 +148,13 @@ await page.evaluate(() => {
   const enemy = g.actors[5];
   Object.assign(g.player, {
     x: -5,
-    z: -15,
+    z: 16,
     yaw: Math.PI / 2,
     pitch: 0,
     weapon: 0,
     cooldown: 0,
   });
-  Object.assign(enemy, { x: 5, z: -15, y: 0, alive: true, shield: 0, hp: 26 });
+  Object.assign(enemy, { x: 5, z: 16, y: 0, alive: true, shield: 0, hp: 26 });
   __arena.input.fire = true;
 });
 try {
@@ -301,6 +307,49 @@ await mp.setViewportSize({ width: 844, height: 390 });
 await mp.waitForSelector("#rotate[hidden]", { state: "attached" });
 results.push("Portrait rotate prompt pauses combat");
 await mp.waitForFunction(() => navigator.serviceWorker.controller !== null);
+// A double-clicked Deploy, an early W or a stray click must not cut the opening; Enter does.
+const opening = await browser.newPage({
+  viewport: { width: 1280, height: 720 },
+});
+opening.on("pageerror", (e) => errors.push(e.message));
+await opening.goto(page.url().split("?")[0] + "?debug=1&intro");
+await opening.waitForFunction(() => window.__arena);
+const introLeft = () =>
+  opening.evaluate(() => __arena.game.match.intro.toFixed(2)).then(Number);
+await opening.dblclick("#play");
+await opening.keyboard.press("w");
+await opening.mouse.click(600, 300);
+assert.ok((await introLeft()) > 3, "accidental input cut the opening");
+await opening.keyboard.press("Enter");
+assert.ok((await introLeft()) <= 1.4, "Enter skips the opening");
+await opening.close();
+results.push("Match opening survives stray input and Enter skips it");
+// The language button turns the whole page to Bangla, live match text included, and back.
+const bangla = await browser.newPage({
+  viewport: { width: 1280, height: 720 },
+});
+bangla.on("pageerror", (e) => errors.push(e.message));
+await bangla.goto(page.url().split("?")[0] + "?debug=1");
+await bangla.waitForFunction(() => window.__arena);
+await bangla.click("#languageToggle");
+await bangla.waitForFunction(
+  () => window.__arena && document.documentElement.lang === "bn",
+);
+assert.equal(await bangla.locator("#play").textContent(), "যুদ্ধে নামুন");
+await bangla.click("#play");
+await bangla.waitForFunction(
+  () => document.getElementById("ammo").textContent === "৩০",
+);
+assert.equal(await bangla.locator("#scoreTarget").textContent(), "আগে ৩০ কিল");
+await bangla.evaluate(() => __arena.pause());
+await bangla.click("#back");
+await bangla.click("#languageToggle");
+await bangla.waitForFunction(
+  () => window.__arena && document.documentElement.lang === "en",
+);
+assert.equal(await bangla.locator("#play").textContent(), "Deploy");
+await bangla.close();
+results.push("Bangla and English switch from the header");
 // Disable networking only after the worker controls the page, then verify a complete offline reload.
 await mobile.setOffline(true);
 await mp.reload();

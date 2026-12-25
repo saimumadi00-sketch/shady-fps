@@ -1,6 +1,7 @@
 // Unit low-poly shapes for the instanced renderer. Every shape fits the cube from -0.5 to 0.5
-// on each axis, so an instance's w/h/d is its bounding box whatever its shape. Faces are flat:
-// each triangle carries its own normal. Vertices are [x, y, z, nx, ny, nz].
+// on each axis, so an instance's w/h/d is its bounding box whatever its shape. The world's shapes
+// are flat-faced; the soldiers' are finer, with normals that blend across the faces. Vertices are
+// [x, y, z, nx, ny, nz].
 
 // Fan-triangulate convex polygons, turning each to face away from the origin.
 function solid(polygons) {
@@ -56,26 +57,84 @@ function loft(rings) {
     }
   return solid(polygons);
 }
-// A head facing -Z. Each ring is [half width, front, back, height]: the jaw tapers forward to the
-// chin and the back of the skull hangs over the neck.
-const headRings = [
-  [0.22, 0.42, 0.02, -0.5],
-  [0.38, 0.5, 0.2, -0.32],
-  [0.5, 0.47, 0.44, 0],
-  [0.49, 0.45, 0.5, 0.26],
-  [0.3, 0.27, 0.32, 0.5],
-].map(([w, front, back, y]) =>
-  [
-    [-0.6, -1],
-    [0.6, -1],
-    [1, -0.45],
-    [1, 0.4],
-    [0.55, 1],
-    [-0.55, 1],
-    [-1, 0.4],
-    [-1, -0.45],
-  ].map(([x, z]) => [x * w, y, z * (z < 0 ? front : back)]),
-);
+// Blend the normals of faces that meet at less than about 50 degrees, so curves shade as curves
+// while rims and soles keep their edge.
+function smooth(data) {
+  const corners = new Map(),
+    key = (i) => [0, 1, 2].map((k) => Math.round(data[i + k] * 1e4)).join(),
+    out = data.slice();
+  for (let i = 0; i < data.length; i += 18) {
+    const [a, b, c] = [0, 6, 12].map((o) => data.subarray(i + o, i + o + 3)),
+      u = b.map((v, k) => v - a[k]),
+      v = c.map((w, k) => w - a[k]),
+      area = Math.hypot(
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+      ),
+      face = { n: data.subarray(i + 3, i + 6), area };
+    for (const o of [0, 6, 12]) {
+      const k = key(i + o);
+      if (!corners.has(k)) corners.set(k, []);
+      corners.get(k).push(face);
+    }
+  }
+  for (let i = 0; i < data.length; i += 6) {
+    const own = data.subarray(i + 3, i + 6),
+      sum = [0, 0, 0];
+    for (const { n, area } of corners.get(key(i)))
+      if (n[0] * own[0] + n[1] * own[1] + n[2] * own[2] > 0.64)
+        for (let k = 0; k < 3; k++) sum[k] += n[k] * area;
+    const length = Math.hypot(...sum);
+    for (let k = 0; k < 3; k++) out[i + 3 + k] = sum[k] / length;
+  }
+  return out;
+}
+// A smooth body facing -Z from rings of [half width, front, back, height]. `square` above 2
+// flattens the front, back and sides of an oval.
+const body = (rings, sides, square = 2) =>
+  smooth(
+    loft(
+      rings.map(([w, front, back, y]) =>
+        Array.from({ length: sides }, (_, i) => {
+          const t = ((i + 0.5) / sides) * Math.PI * 2,
+            [x, z] = [Math.cos(t), Math.sin(t)].map(
+              (v) => Math.sign(v) * Math.abs(v) ** (2 / square),
+            );
+          return [x * w, y, z * (z < 0 ? front : back)];
+        }),
+      ),
+    ),
+  );
+// A box with round edges and corners, optionally narrowing toward the top.
+function rounded(radius, top = 1) {
+  const flat = 0.5 - radius,
+    grid = [-0.5, -flat, flat, 0.5],
+    polygons = [];
+  const at = (k, side, a, b) => {
+    const p = [0, 0, 0];
+    p[k] = side;
+    p[(k + 1) % 3] = a;
+    p[(k + 2) % 3] = b;
+    const inner = p.map((v) => Math.max(-flat, Math.min(flat, v))),
+      d = p.map((v, i) => v - inner[i]),
+      r = radius / Math.hypot(...d),
+      q = inner.map((v, i) => v + d[i] * r),
+      width = top + (1 - top) * (0.5 - q[1]);
+    return [q[0] * width, q[1], q[2] * width];
+  };
+  for (let k = 0; k < 3; k++)
+    for (const side of [-0.5, 0.5])
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++)
+          polygons.push([
+            at(k, side, grid[i], grid[j]),
+            at(k, side, grid[i + 1], grid[j]),
+            at(k, side, grid[i + 1], grid[j + 1]),
+            at(k, side, grid[i], grid[j + 1]),
+          ]);
+  return smooth(solid(polygons));
+}
 // A box whose twelve edges are cut at 45 degrees by `cut` of its size.
 function chamfered(cut) {
   const o = 0.5,
@@ -148,28 +207,6 @@ export const SHAPES = Object.freeze({
     ],
     8,
   ),
-  // Arm or leg segment: round-ended and narrower at the top, so two overlap into a clean joint.
-  limb: lathe(
-    [
-      [0.26, -0.5],
-      [0.5, -0.36],
-      [0.37, 0.4],
-      [0.2, 0.5],
-    ],
-    8,
-  ),
-  // Waist, ribcage and sloping shoulders in one piece.
-  torso: lathe(
-    [
-      [0.38, -0.5],
-      [0.4, -0.3],
-      [0.5, 0.16],
-      [0.46, 0.32],
-      [0.2, 0.5],
-    ],
-    8,
-  ),
-  head: loft(headRings),
   cone: lathe(
     [
       [0.5, -0.5],
@@ -217,5 +254,105 @@ export const SHAPES = Object.freeze({
       [x, 0.5, 0],
     ]),
   ]),
+  // ---- Soldiers: the smooth shapes
+  // Pouches, plates, gloves and small features; `wedge` narrows toward the top.
+  pad: rounded(0.2),
+  wedge: rounded(0.2, 0.62),
+  // Round column with a softened rim.
+  tube: smooth(
+    lathe(
+      [
+        [0.45, -0.5],
+        [0.5, -0.42],
+        [0.5, 0.42],
+        [0.45, 0.5],
+      ],
+      12,
+    ),
+  ),
+  ball: smooth(
+    lathe(
+      arc(-90, 6).map((t) => [
+        0.5 * Math.cos(t * rad),
+        0.5 * Math.sin(t * rad),
+      ]),
+      12,
+    ),
+  ),
+  // Half a ball, flat side down.
+  shell: smooth(
+    lathe(
+      arc(0, 4).map((t) => [0.5 * Math.cos(t * rad), Math.sin(t * rad) - 0.5]),
+      12,
+    ),
+  ),
+  // Arm or leg segment: round-ended and narrower at the top, so two overlap into a clean joint.
+  limb: smooth(
+    lathe(
+      [
+        [0.2, -0.5],
+        [0.38, -0.46],
+        [0.48, -0.38],
+        [0.5, -0.26],
+        [0.45, 0.02],
+        [0.38, 0.34],
+        [0.3, 0.45],
+        [0.14, 0.5],
+      ],
+      12,
+    ),
+  ),
+  // Waist, ribcage and sloping shoulders in one piece.
+  torso: body(
+    [
+      [0.38, 0.38, 0.38, -0.5],
+      [0.39, 0.41, 0.39, -0.3],
+      [0.44, 0.47, 0.45, -0.04],
+      [0.49, 0.5, 0.5, 0.16],
+      [0.48, 0.47, 0.49, 0.27],
+      [0.41, 0.41, 0.45, 0.36],
+      [0.29, 0.34, 0.38, 0.43],
+      [0.18, 0.27, 0.29, 0.5],
+    ],
+    14,
+    2.4,
+  ),
+  // The jaw tapers forward to the chin and the back of the skull hangs over the neck.
+  head: body(
+    [
+      [0.15, 0.4, 0.02, -0.5],
+      [0.26, 0.48, 0.1, -0.45],
+      [0.36, 0.49, 0.22, -0.32],
+      [0.43, 0.465, 0.36, -0.14],
+      [0.47, 0.46, 0.45, 0.02],
+      [0.49, 0.465, 0.5, 0.18],
+      [0.46, 0.42, 0.47, 0.32],
+      [0.35, 0.31, 0.36, 0.43],
+      [0.15, 0.13, 0.15, 0.5],
+    ],
+    14,
+    2.3,
+  ),
+  // A boot from the ankle down: round heel, broad toe, and an instep sloping up to the shaft.
+  shoe: body(
+    [
+      [0.44, 0.47, 0.46, -0.5],
+      [0.5, 0.5, 0.5, -0.3],
+      [0.49, 0.48, 0.5, 0],
+      [0.45, 0.36, 0.48, 0.24],
+      [0.4, 0.12, 0.46, 0.5],
+    ],
+    12,
+    2.5,
+  ),
+});
+// Cheaper stand-ins for soldiers too far off for the difference to show.
+export const DISTANT = Object.freeze({
+  pad: "bevel",
+  wedge: "taper",
+  tube: "cylinder",
+  ball: "sphere",
+  shell: "dome",
+  shoe: "bevel",
 });
 export const SHAPE_NAMES = Object.freeze(Object.keys(SHAPES));

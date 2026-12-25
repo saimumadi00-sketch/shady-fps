@@ -75,11 +75,11 @@ try {
   await page.click("#tab-mission");
   // Every Team Deathmatch map plus the Conquest one.
   assert.equal(await page.locator(".map-card").count(), TDM_MAPS.length + 1);
-  await page.click(".map-card:has-text('Quarry')");
-  await page.waitForFunction(() => window.__arena?.game.mapId === "quarry");
+  await page.click(".map-card:has-text('Lalbagh Fort')");
+  await page.waitForFunction(() => window.__arena?.game.mapId === "lalbagh");
   assert.equal(
     await page.locator(".map-card[aria-pressed=true] b").textContent(),
-    "Quarry",
+    "Lalbagh Fort",
   );
   assert.deepEqual(errors, []);
   await page.close();

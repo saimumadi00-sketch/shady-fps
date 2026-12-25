@@ -1,4 +1,5 @@
 // Old Dhaka: see tdm-maps.js for the rules every map follows.
+import { letter } from "./bangla-signs.js";
 import { enclose, spawnColumns } from "./build.js";
 import { cream, pink, signs } from "./dhaka-kit.js";
 import { buildings } from "./dhaka-buildings.js";
@@ -10,7 +11,8 @@ import { skyline } from "./dhaka-skyline.js";
 export function perimeter(a, south = true) {
   const paint = [signs[1], signs[2], pink, signs[3], signs[0]];
   // `put(along, y, width, height, out, color, shape)` places one piece on the wall face.
-  const run = (length, step, put) => {
+  // `right` is 1 where `along` runs to a reader's right, else -1.
+  const run = (length, step, right, put) => {
     put(0, 0.5, length, 1, 0.06, [0.42, 0.3, 0.28]);
     put(0, 1.04, length, 0.08, 0.1, cream);
     put(0, 4.9, length, 0.24, 0.2, cream);
@@ -22,6 +24,17 @@ export function perimeter(a, south = true) {
       const along = -length / 2 + (i + 0.5) * bay,
         color = paint[i % paint.length].map((v) => 0.55 * v + 0.28);
       put(along, 2.9, bay - 1.5, 2.3, 0.05, color);
+      if (i % 4 === 1) {
+        letter(
+          i === 1 ? "bangladesh" : "newYear",
+          0,
+          2.9,
+          bay - 2.3,
+          1.1,
+          (x, y, w, h) => put(along + right * x, y, w, h, 0.09, cream),
+        );
+        continue;
+      }
       put(along, 2.9, 1.3, 1.3, 0.09, cream, "cylinder");
       put(
         along,
@@ -36,7 +49,7 @@ export function perimeter(a, south = true) {
   };
   for (const s of [-1, 1]) {
     if (s < 0 || south)
-      run(56, 7, (side, y, w, h, out, color, shape = "box") => {
+      run(56, 7, -s, (side, y, w, h, out, color, shape = "box") => {
         const flat = shape === "cylinder";
         Object.assign(
           a.box(
@@ -52,7 +65,7 @@ export function perimeter(a, south = true) {
           { shape, pitch: flat ? Math.PI / 2 : 0 },
         );
       });
-    run(38, 6.4, (side, y, w, h, out, color, shape = "box") => {
+    run(38, 6.4, s, (side, y, w, h, out, color, shape = "box") => {
       const flat = shape === "cylinder";
       Object.assign(
         a.box(

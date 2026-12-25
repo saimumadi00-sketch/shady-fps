@@ -1,18 +1,18 @@
-# Crosscurrent — Yard 07
+# Crosscurrent
 
 A browser FPS with an operator-select front end, offline 5v5 against bots, and private server-authoritative multiplayer. Everything is bundled locally: no account or remote asset download is required. Characters are procedural soldier models at human proportions, with kit that differs by class and team tape on the arms and headgear. Weapons are low-poly models built in code; gun and reload sounds are recordings credited in `THIRD_PARTY_NOTICES.md`.
 
 ## Demo
 
-![Team Deathmatch on Yard 07: pushing down the lane, a burst, a reload and a headshot](docs/media/gameplay.webp)
+![Team Deathmatch on Old Dhaka: looking down the bazaar street, with a teammate on the right](docs/media/gameplay.webp)
 
-| Squad lobby (earlier build) | Operator select (earlier build) |
+| **Operator select** | **Team Deathmatch — Sadarghat** |
 |---|---|
-| ![Squad lobby with the party on the dock, mode list and party chat](docs/media/lobby.webp) | ![Operator select: NOVA, weapon stats, finish and sight](docs/media/setup.webp) |
-| **Team Deathmatch — Foundry** | **Conquest — FreeDM Outpost** |
-| ![Firing across Foundry's rooms, impacts on the wall](docs/media/tdm.webp) | ![Contesting Central Yard with sector status along the top](docs/media/conquest.webp) |
+| ![Operator select: NOVA in Old Dhaka, weapon stats, finish and sight](docs/media/setup.webp) | ![Under the launch terminal's long shed, a painted truck on the right](docs/media/tdm.webp) |
 
-![Phone in landscape on Quarry: joystick, Sprint, and the Fire, Aim, Reload, Jump, Crouch and Swap buttons](docs/media/mobile.webp)
+![Conquest on FreeDM Outpost: contesting Central Yard with sector status along the top (earlier build)](docs/media/conquest.webp)
+
+![Phone in landscape on Lalbagh Fort: joystick, Sprint, and the Fire, Aim, Reload, Jump, Crouch and Swap buttons](docs/media/mobile.webp)
 
 *Captured from the production build in headless Chromium, with a test script at the controls (software rendering, so the fps counter reads lower than on real hardware). Play it yourself in under a minute: see below.*
 
@@ -27,7 +27,7 @@ The root page opens the operator plate: pick an operator from the file tabs on t
 
 ## Modes
 
-**Team Deathmatch — seven maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Yard 07* (three lanes around freight stacks), *Rail Cut* (`railcut`, long sightlines across boxcars), *Foundry* (`foundry`, close-quarters rooms and doorways), *Quarry* (`quarry`, rock pillars and jumpable ledges), *Old Dhaka* (`dhaka`, a bazaar street, narrow galis and courtyard houses inspired by Shankhari Bazar), *Sadarghat* (`sadarghat`, a river launch terminal with an open shed, cargo stacks and an open river edge: jump the parapet and you have 5 seconds to get back in the fight) and *Lalbagh Fort* (`lalbagh`, a Mughal garden around a walk-through tomb). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
+**Team Deathmatch — three maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Old Dhaka* (`dhaka`, a bazaar street, narrow galis and courtyard houses inspired by Shankhari Bazar), *Sadarghat* (`sadarghat`, a river launch terminal with an open shed, cargo stacks and an open river edge: jump the parapet and you have 5 seconds to get back in the fight) and *Lalbagh Fort* (`lalbagh`, a Mughal garden around a walk-through tomb). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
 
 **Conquest — FreeDM Outpost.** An adaptation of the BSD-licensed FreeDM MAP01 layout with three sectors: A / West Depot, B / Central Yard, C / East Relay.
 
@@ -36,6 +36,8 @@ The root page opens the operator plate: pick an operator from the file tabs on t
 - **Forward spawns:** you deploy beside an owned, uncontested sector when no enemy is within 20 m of it, otherwise at base. Spawns prefer points closest to sectors your team still needs. The HUD shows `DEPLOYED AT <sector>`.
 
 Bots pick capture targets (spreading across sectors), defend, fight while advancing, and retreat to cover when wounded. Easy/Normal/Hard change reaction time, aim error, speed and perception rate.
+
+**Bangla.** The **বাংলা / English** button at the top right switches the whole game, numerals included; a browser set to Bangla starts in it. Shop signs, murals and trucks carry Bangla lettering in both languages, and the squads have Bangladeshi names. Text lives in `src/bangla.js` (anything missing there stays in English), sign lettering in `src/maps/bangla-signs.js`.
 
 There are no simulated systems in the front end: no fake ranks, levels, party chat or matchmaking.
 
@@ -110,7 +112,7 @@ Archetype tuning follows [WEAPON_ROLE_DESIGN.md](WEAPON_ROLE_DESIGN.md):
 - **Recoil patterns** (`RECOIL_PATTERNS` in `src/weapons.js`): each gun climbs in a learnable shape with a harder first kick and a fixed sideways drift plus a little random jitter. The AR pulls right, then swings left mid-magazine and steadies. The SMG zigzags tightly. The LMG kicks hard, drifts left, then settles once the belt is running. The pistol and DMR give one mostly vertical kick per shot. When you stop firing, part of the climb eases back on its own: 55% AR, 65% SMG, 75% pistol, 70% DMR, 45% LMG. Pulling the mouse down during or after a burst counts against that recovery, so the view never drops below where you put it. Offline play, the server and online client prediction all run the same rules.
 - Shot feedback is presentation only and never changes hits: the muzzle flash lights nearby surfaces, taking a hit jolts the view and shows an arc toward the shooter, plus a camera punch that settles back, tracers, muzzle flashes on other players, sparks, dust and wall marks on impact, blood on body and head hits, ejected brass, and a hitmarker that is white for body hits, gold for headshots and red for kills (each with its own sound).
 - Movement speed scales with the carried primary's weight (also while the pistol is drawn); ADS strafe speed is per weapon.
-- 100 HP; regenerate 8 HP/s after 6 s without damage. 3 s respawn with a 1.5 s spawn shield that firing ends. No friendly fire; teammates block shots.
+- 100 HP; regenerate 8 HP/s after 6 s without damage. 3 s respawn with a 1.5 s spawn shield that firing ends. In Team Deathmatch you return at a random spot 2.5–8 m from the teammate closest to where you fell, at least 18 m from any enemy and out of their sight; if there is none, at a random safe spot by your base. No friendly fire; teammates block shots.
 
 Finishes and optics are cosmetic.
 
@@ -187,6 +189,7 @@ To deploy statically, upload the contents of `dist/`. Serve `sw.js` and `index.h
 | `src/world.js` | Map geometry, collision, line of sight, navigation graph, sector spawn points |
 | `src/maps/tdm-maps.js` | Team Deathmatch map registry: point-symmetric box layouts, spawns, setup-screen overview |
 | `src/maps/dhaka*.js`, `build.js` | Old Dhaka split into layout, buildings, street props and skyline over fixed collision boxes; shared map helpers |
+| `src/match-intro.js` | The match opening: a CNG and a truck pull over, drop each squad off and drive on, then the camera drops into first person |
 | `src/maps/sadarghat.js`, `lalbagh.js` | The river terminal and the fort garden, built from Old Dhaka's props, facades and skyline |
 | `src/shapes.js` | Unit low-poly shapes (bevel, cylinder, dome, gable and more) that the renderer instances in place of plain boxes |
 | `src/network.js` | Multiplayer client: input stream, local view angles, recoil prediction |

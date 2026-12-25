@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { SHAPES } from "../src/shapes.js";
 
 for (const [name, data] of Object.entries(SHAPES))
-  test(`${name}: closed, inside the unit cube, with outward flat normals`, () => {
+  test(`${name}: closed, inside the unit cube, with outward normals`, () => {
     assert.equal(data.length % 18, 0);
     const edges = new Map(),
       key = (i) =>

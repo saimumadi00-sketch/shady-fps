@@ -28,7 +28,7 @@ export const CONQUEST_LAYOUT = Object.freeze({
 export const BODY_GAP = 0.62;
 export class Arena {
   // Build visual boxes, collidable solids, and team spawn lists once.
-  constructor(mode = "tdm", mapId = "yard") {
+  constructor(mode = "tdm", mapId = "") {
     this.boxes = [];
     this.solids = [];
     this.spawns = [[], []];

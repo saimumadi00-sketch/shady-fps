@@ -178,6 +178,10 @@
 .hud-side.cyan-side b {
   margin-left: auto;
 }
+/* Three Bangla numerals are wider than three Latin ones. */
+html[lang="bn"] #hud[data-mode="conquest"] .hud-side b {
+  font-size: 30px;
+}
 .hud-side.ember-side b {
   margin-right: auto;
 }
@@ -806,8 +810,7 @@
 }
 #notice:empty,
 [data-dead="true"] #notice,
-#outside:not([hidden]) ~ #notice,
-#intro:not([hidden]) ~ #notice {
+#outside:not([hidden]) ~ #notice {
   visibility: hidden;
 }
 #notice[data-kind="kill"],
@@ -1024,114 +1027,207 @@
   background: #ff3b1f;
 }
 
-/* ---------- Match intro: the two sides slide in to meet at the map's name ---------- */
-#intro {
+/* ---------- Match opening: captions over the camera shots, everything else out of the way ---------- */
+.cinema #hud > :not(#intro),
+.cinema #touch {
+  visibility: hidden;
+}
+/* Letterbox bars. */
+#intro::before,
+#intro::after {
+  content: "";
   position: absolute;
-  top: 27%;
   left: 0;
   right: 0;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  transition: opacity 0.35s;
+  height: 9%;
+  background: var(--ink-deep);
+  transition: transform 0.6s;
 }
-#intro[hidden] {
+#intro::before {
+  top: 0;
+}
+#intro::after {
+  bottom: 0;
+}
+#intro[data-card="drop"]::before {
+  transform: translateY(-100%);
+}
+#intro[data-card="drop"]::after {
+  transform: translateY(100%);
+}
+#intro {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#intro[hidden],
+#intro > :is(.intro-place, .intro-team, .intro-fight) {
   display: none;
 }
-#intro[data-leaving="true"] {
-  opacity: 0;
+#intro[data-card="map"] .intro-place,
+#intro[data-card="cyan"] .cyan-side,
+#intro[data-card="ember"] .ember-side {
+  display: grid;
+}
+#intro[data-card="drop"] .intro-fight {
+  display: block;
+}
+.intro-place {
+  position: absolute;
+  left: 6%;
+  bottom: 17%;
+  justify-items: start;
+  animation: intro-west 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.intro-place strong {
+  padding: 2px 30px 4px 22px;
+  background: var(--paper);
+  color: var(--ink-deep);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+  font-family: var(--display);
+  font-size: 84px;
+  font-weight: 700;
+  line-height: 88px;
+}
+.intro-place span {
+  padding: 5px 24px;
+  background: var(--ink-deep);
+  font-size: 20px;
+  font-weight: 600;
+}
+.intro-place #introRules {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--paper-dim);
 }
 .intro-team {
-  display: grid;
-  grid-template: "logo name" 1fr "logo yours" auto / auto auto;
+  position: absolute;
+  left: 0;
+  top: 9%;
+  grid-template: "logo name" auto "logo side" auto "logo squad" auto / auto auto;
   align-items: center;
-  justify-content: end;
-  column-gap: 16px;
-  min-height: 150px;
-  padding: 15px 34px;
+  column-gap: 20px;
+  padding: 6px 54px 8px 6vw;
   background: var(--cyan-fill);
   color: var(--ink-deep);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%);
   animation: intro-west 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .intro-team.ember-side {
-  grid-template: "name logo" 1fr "yours logo" auto / auto auto;
-  justify-content: start;
+  left: auto;
+  right: 0;
+  grid-template: "name logo" auto "side logo" auto "squad logo" auto / auto auto;
+  justify-items: end;
+  padding: 6px 6vw 8px 54px;
   background: var(--ember-fill);
+  clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%);
   animation-name: intro-east;
 }
 .intro-team img {
   grid-area: logo;
-  width: 112px;
-  height: 112px;
+  width: 96px;
+  height: 96px;
 }
 .intro-team b {
   grid-area: name;
   font-family: var(--display);
-  font-size: 60px;
-  line-height: 60px;
+  font-size: 58px;
+  line-height: 54px;
 }
-/* The label keeps its space on the other side, so both names sit level. */
 .intro-team em {
-  grid-area: yours;
-  visibility: hidden;
-  font-size: 15px;
-  font-style: normal;
-  font-weight: 600;
-}
-#hud[data-team="cyan"] .cyan-side em,
-#hud[data-team="ember"] .ember-side em {
-  visibility: visible;
-}
-.intro-place {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-width: 340px;
-  padding: 12px 34px;
-  background: var(--ink-deep);
-  text-align: center;
-  animation: intro-place 0.35s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-.intro-place strong {
-  font-family: var(--display);
-  font-size: 52px;
-  font-weight: 700;
-  line-height: 56px;
-}
-.intro-place span {
+  grid-area: side;
   font-size: 17px;
+  font-style: normal;
+  font-weight: 700;
+}
+.intro-team em::before {
+  content: "Enemy team";
+}
+#hud[data-team="cyan"] .intro-team.cyan-side em::before,
+#hud[data-team="ember"] .intro-team.ember-side em::before {
+  content: "Your team";
+}
+html[lang="bn"] .intro-team em::before {
+  content: "শত্রু দল";
+}
+html[lang="bn"] #hud[data-team="cyan"] .intro-team.cyan-side em::before,
+html[lang="bn"] #hud[data-team="ember"] .intro-team.ember-side em::before {
+  content: "আপনার দল";
+}
+.intro-team span {
+  grid-area: squad;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: pre;
+}
+.intro-fight {
+  position: absolute;
+  top: 32%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 130px;
+  font-weight: 700;
+  line-height: 130px;
+  color: var(--go);
+  text-shadow: 0 5px 0 var(--ink-deep);
+  animation: intro-fight 0.35s 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+#introBangla {
+  padding: 4px 26px 6px;
+  background: var(--go);
+  color: var(--ink-deep);
+  font-size: 30px;
+  line-height: 40px;
+}
+#introBangla:empty {
+  display: none;
+}
+#introSkip {
+  position: absolute;
+  z-index: 1;
+  right: 24px;
+  bottom: 2.6%;
+  font-size: 14px;
   font-weight: 500;
 }
-#introRules {
-  margin-top: 6px;
+.touch-mode #introSkip:not(:empty) {
+  right: 12px;
+  bottom: 12px;
+  padding: 12px 24px;
+  background: var(--ink-deep);
+  pointer-events: auto;
+}
+.touch-mode .intro-place strong {
+  font-size: 48px;
+  line-height: 50px;
+}
+.touch-mode .intro-place span {
+  padding: 3px 22px;
   font-size: 14px;
-  color: var(--paper-dim);
+}
+.touch-mode .intro-place #introRules {
+  font-size: 12px;
 }
 .touch-mode .intro-team {
-  min-height: 96px;
-  padding: 10px 16px;
-  column-gap: 10px;
+  padding-block: 4px;
+  column-gap: 12px;
 }
 .touch-mode .intro-team img {
-  width: 66px;
-  height: 66px;
+  width: 58px;
+  height: 58px;
 }
 .touch-mode .intro-team b {
   font-size: 36px;
-  line-height: 38px;
+  line-height: 32px;
 }
-.touch-mode .intro-team em {
+.touch-mode .intro-team :is(em, span) {
   font-size: 12px;
 }
-.touch-mode .intro-place {
-  min-width: 230px;
-  padding: 8px 16px;
-}
-.touch-mode .intro-place strong {
-  font-size: 32px;
-  line-height: 34px;
-}
-.touch-mode .intro-place span {
-  font-size: 13px;
+.touch-mode .intro-fight {
+  font-size: 80px;
+  line-height: 80px;
 }
 @keyframes intro-west {
   from {
@@ -1143,9 +1239,9 @@
     transform: translateX(100%);
   }
 }
-@keyframes intro-place {
+@keyframes intro-fight {
   from {
-    transform: scale(1.2);
+    transform: scale(2);
     opacity: 0;
   }
 }

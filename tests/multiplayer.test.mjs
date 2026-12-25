@@ -642,14 +642,14 @@ test("rooms assign independent humans, preserve loadouts and fill remaining slot
 });
 test("rooms keep the host's TDM map and joiners learn it; unknown maps fall back", () => {
   const service = new RoomService({ now: () => 0 });
-  const host = service.join({ mode: "tdm", map: "foundry" }, true);
-  assert.equal(host.room.game.arena.name, "Foundry");
+  const host = service.join({ mode: "tdm", map: "sadarghat" }, true);
+  assert.equal(host.room.game.arena.name, "Sadarghat");
   // A joiner on a different map is told the room's map in the snapshot.
-  const friend = service.join({ code: host.room.code, team: 1, map: "quarry" });
+  const friend = service.join({ code: host.room.code, team: 1, map: "lalbagh" });
   assert.equal(friend.room, host.room);
-  assert.equal(service.snapshot(friend).map, "foundry");
+  assert.equal(service.snapshot(friend).map, "sadarghat");
   const odd = service.join({ mode: "tdm", map: "../../etc" }, true);
-  assert.equal(odd.room.game.mapId, "yard");
+  assert.equal(odd.room.game.mapId, "dhaka");
 });
 test("team capacity, host transfer, disconnect bot replacement and empty cleanup", () => {
   const { service, host, friend } = setup();

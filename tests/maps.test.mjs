@@ -10,11 +10,10 @@ import { TDM_MAPS, tdmMap, tdmOverview } from "../src/maps/tdm-maps.js";
 
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
-test("map registry falls back to Yard 07 and every id is unique", () => {
-  assert.equal(tdmMap("nope").id, "yard");
+test("map registry falls back to Old Dhaka and every id is unique", () => {
+  assert.equal(tdmMap("nope").id, "dhaka");
   assert.equal(new Set(TDM_MAPS.map((m) => m.id)).size, TDM_MAPS.length);
-  assert.ok(TDM_MAPS.length >= 4);
-  assert.equal(new Arena("conquest", "railcut").mapId, "outpost");
+  assert.equal(new Arena("conquest", "lalbagh").mapId, "outpost");
 });
 
 for (const map of TDM_MAPS)
@@ -108,7 +107,7 @@ for (const map of TDM_MAPS)
 
 // Bot routes must not favour a side: on a point-symmetric map, the route between two mirrored
 // endpoints is the mirror image of the original. A fixed neighbour order once bent the two
-// teams' routes differently and gave Quarry's east spawn about 70% of bot-only wins.
+// teams' routes differently and gave one map's east spawn about 70% of bot-only wins.
 for (const map of TDM_MAPS)
   test(`${map.name}: bot routes are mirror images for both teams`, () => {
     const arena = new Arena("tdm", map.id),
@@ -205,9 +204,9 @@ for (const map of TDM_MAPS.filter((m) => m.look))
     assert.ok(solids.every((b) => main.includes(b)));
   });
 
-test("low detail leaves the older maps alone", () => {
-  const yard = new Arena("tdm", "yard");
-  assert.ok(!yard.boxes.some((b) => isDetail(yard, b)));
-  // The lobby draws older maps as a bare scene of boxes under a sky.
-  assert.equal(isDetail({ look: {} }, yard.boxes[0]), false);
+test("low detail leaves Outpost alone", () => {
+  const outpost = new Arena("conquest");
+  assert.ok(!outpost.boxes.some((b) => isDetail(outpost, b)));
+  // The lobby draws it as a bare scene of boxes under a sky.
+  assert.equal(isDetail({ look: {} }, outpost.boxes[0]), false);
 });

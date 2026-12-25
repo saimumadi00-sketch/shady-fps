@@ -102,6 +102,10 @@ export class OfflineSimulation {
   update(dt, sensitivity = 1) {
     if (this.match.state !== "playing") return;
     this.time += dt;
+    if (this.match.intro > 0) {
+      this.match.intro = Math.max(0, this.match.intro - dt);
+      return;
+    }
     this.match.update(dt);
     if (this.match.state === "ended") return;
     this.effects.update(dt);
@@ -126,7 +130,7 @@ export class OfflineSimulation {
             : null;
         controller?.input.clear();
         a.respawn -= dt;
-        if (a.respawn <= 0) this.spawns.spawn(a);
+        if (a.respawn <= 0) this.spawns.respawn(a);
         continue;
       }
       // Expire protection and regenerate health only after the damage-free grace period.

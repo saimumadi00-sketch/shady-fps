@@ -1,4 +1,5 @@
 // Old Dhaka's shop-houses and the two courtyard houses that line the bazaar.
+import { letter } from "./bangla-signs.js";
 import {
   plaster,
   signs,
@@ -108,7 +109,14 @@ const shopfront = (on, w, seed) => {
     );
   const board = signs[(seed + 1) % 4];
   on(0, 3.08, 0.2, w - 0.4, 0.56, 0.2, board);
-  on(0.3, 3.08, 0.22, w - 2.2, 0.2, 0.1, cream);
+  letter(
+    ["sweets", "books", "biryani", "saree", "fuchka"][seed % 5],
+    0.25,
+    3.08,
+    w - 1.9,
+    0.42,
+    (x, y, width, height) => on(x, y, 0.22, width, height, 0.1, cream),
+  );
   disc(on, 1.05 - w / 2, 3.08, 0.23, 0.4, 0.1, signs[(seed + 3) % 4]);
 };
 // A curved gable: two flattened domes and a small round vent.

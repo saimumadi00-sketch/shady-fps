@@ -8,8 +8,10 @@ import { WEAPONS, EffectPool } from "../src/weapons.js";
 import { rayBox } from "../src/math.js";
 import { QualityManager, frameDue } from "../src/settings.js";
 import { CLASS_IDS, LOADOUTS, classForWeapon, kitOf } from "../src/loadouts.js";
-// Reset a seeded simulation and lightweight input adapter for each independent rule test.
-function setup() {
+import { useRange } from "./practice-range.mjs";
+// Reset a seeded simulation and lightweight input adapter for each independent rule test. It
+// runs on the practice range unless `range` is false.
+function setup(range = true) {
   let seed = 42;
   const input = {
     keys: new Set(),
@@ -36,6 +38,7 @@ function setup() {
     { play() {} },
     () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296,
   );
+  if (range) useRange(game);
   game.start("normal");
   return { game, input };
 }
@@ -238,7 +241,7 @@ test("all spawns have cached routes across the map", () => {
 // Seeded full matches catch integration failures that isolated damage tests cannot expose.
 test("three complete seeded bot matches finish with kills and valid totals", () => {
   for (const difficulty of ["easy", "normal", "hard"]) {
-    const { game } = setup();
+    const { game } = setup(false);
     game.bots.difficulty = difficulty;
     game.controller.update = (dt) => game.bots.update(game.player, dt);
     for (let tick = 0; tick < 25201 && game.match.state === "playing"; tick++)

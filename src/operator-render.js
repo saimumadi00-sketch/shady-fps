@@ -2,13 +2,14 @@
 // (characters.js), with the class's real weapon mesh in the operator's hands, a cast shadow on
 // the ground and the squad standing behind. The canvas stays transparent around them, so the
 // lobby scene shows through. Shape and weapon triangles are projected in perspective, back
-// faces culled, painted far to near and flat-shaded by a warm key light from the front.
+// faces culled and painted far to near under a warm key light from the front; curved faces are
+// filled with a gradient between their corners' shades.
 import { drawCharacter } from "./characters.js";
 import { weaponMesh } from "./weapon-models.js";
 import { a2bShapes } from "./a2b-guns.js";
 import { shapeHelpers } from "./viewmodel-hands.js";
 import { LOADOUTS } from "./loadouts.js";
-import { SHAPES } from "./shapes.js";
+import { DISTANT, SHAPES } from "./shapes.js";
 
 const LIGHT = norm([0.5, 0.75, -0.5]),
   // The match renderer's daylight: cool from the sky, warm from the sun.
@@ -19,8 +20,9 @@ function norm(v) {
   const l = Math.hypot(...v) || 1;
   return v.map((x) => x / l);
 }
-// Each shape as flat polygons { n, pts }: its fan triangles joined back up where they share a
-// plane, which leaves far fewer faces to sort and paint.
+// Each shape as polygons { n, pts, corners }: flat fan triangles are joined back up where they
+// share a plane, which leaves far fewer faces to sort and paint. `corners` holds the normals of a
+// curved face.
 const FACES = Object.fromEntries(
   Object.entries(SHAPES).map(([name, data]) => {
     const faces = [],
@@ -29,12 +31,21 @@ const FACES = Object.fromEntries(
       const [a, b, c] = [0, 6, 12].map((o) => [
           ...data.subarray(i + o, i + o + 3),
         ]),
-        n = [...data.subarray(i + 3, i + 6)],
+        corners = [3, 9, 15].map((o) => [...data.subarray(i + o, i + o + 3)]),
+        flat = same(corners[0], corners[1]) && same(corners[0], corners[2]),
+        u = b.map((v, k) => v - a[k]),
+        v = c.map((w, k) => w - a[k]),
+        n = norm([
+          u[1] * v[2] - u[2] * v[1],
+          u[2] * v[0] - u[0] * v[2],
+          u[0] * v[1] - u[1] * v[0],
+        ]),
         f = faces.at(-1);
-      const joins = f && same(f.n, n) && same(f.pts[0], a);
+      const joins =
+        flat && f && !f.corners && same(f.n, n) && same(f.pts[0], a);
       if (joins && same(f.pts.at(-1), b)) f.pts.push(c);
       else if (joins && same(f.pts[1], c)) f.pts.splice(1, 0, b);
-      else faces.push({ n, pts: [a, b, c] });
+      else faces.push({ n, pts: [a, b, c], corners: flat ? null : corners });
     }
     return [name, faces];
   }),
@@ -107,7 +118,7 @@ function character(
   const boxes = [];
   let hold = null;
   drawCharacter(
-    (bx, by, bz, w, h, d, color, angle = 0, pitch = 0, shape = "box") => {
+    (bx, by, bz, w, h, d, color, angle = 0, pitch = 0, shape) => {
       if (w === 0.13 && h === 0.13 && d === 0.65) {
         hold = { c: [bx, by, bz], angle, pitch };
         return;
@@ -220,14 +231,41 @@ function paint(ctx, { W, H, frameX, portrait }, figures, haze) {
         n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2],
       ),
       sky = 0.5 + 0.5 * n[1];
-    return `rgb(${color
-      .map((c, k) => {
-        const lit = Math.min(1, c * (0.4 + AMBIENT[k] * sky + SUN[k] * sun));
-        return Math.round((lit * (1 - haze) + AIR[k] * haze) * 255);
-      })
-      .join(",")})`;
+    return color.map((c, k) => {
+      const lit = Math.min(1, c * (0.4 + AMBIENT[k] * sky + SUN[k] * sun));
+      return Math.round((lit * (1 - haze) + AIR[k] * haze) * 255);
+    });
   };
-  const addFace = (pts, n, color, nearer = 0) => {
+  const css = (c) => `rgb(${c.join(",")})`;
+  // Brightness varies evenly across a triangle, so a straight gradient between its darkest and
+  // brightest corners shades it exactly and meets its neighbours without a crease.
+  const blend = ([a, b, c], shades) => {
+    const v = shades.map((k) => k[0] + k[1] + k[2]),
+      low = v.indexOf(Math.min(...v)),
+      high = v.indexOf(Math.max(...v)),
+      range = v[high] - v[low],
+      [ux, uy, wx, wy] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]],
+      area = ux * wy - uy * wx;
+    // Too even, or too small, for a gradient to show.
+    if (range < 12 || Math.abs(area) < 24)
+      return css(
+        shades[0].map((k, i) =>
+          Math.round((k + shades[1][i] + shades[2][i]) / 3),
+        ),
+      );
+    const gx = ((v[1] - v[0]) * wy - (v[2] - v[0]) * uy) / area,
+      gy = ((v[2] - v[0]) * ux - (v[1] - v[0]) * wx) / area,
+      steep = gx * gx + gy * gy,
+      at = (t) => [
+        a[0] + (gx * (t - v[0])) / steep,
+        a[1] + (gy * (t - v[0])) / steep,
+      ],
+      fill = ctx.createLinearGradient(...at(v[low]), ...at(v[high]));
+    fill.addColorStop(0, css(shades[low]));
+    fill.addColorStop(1, css(shades[high]));
+    return fill;
+  };
+  const castFace = (pts, n) => {
     // Faces turned to the sun also throw the shadow: slide each corner down the light to y = 0.
     if (!portrait && n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2] > 0) {
       const cast = pts.map(([x, y, z]) => {
@@ -246,36 +284,54 @@ function paint(ctx, { W, H, frameX, portrait }, figures, haze) {
         shadow.closePath();
       }
     }
+  };
+  // `corners` gives a curved face's corner normals; it is asked only once the face is in view.
+  const addFace = (pts, n, color, nearer = 0, corners = null) => {
     const centre = pts
       .reduce((a, p) => [a[0] + p[0], a[1] + p[1], a[2] + p[2]], [0, 0, 0])
       .map((v) => v / pts.length);
     const toCam = [-centre[0], eyeY - centre[1], -dist - centre[2]];
     if (n[0] * toCam[0] + n[1] * toCam[1] + n[2] * toCam[2] <= 0) return;
+    const flat = pts.map(project);
     faces.push({
       depth: Math.hypot(...toCam) - nearer,
-      pts: pts.map(project),
-      fill: shade(n, color),
+      pts: flat,
+      fill: corners
+        ? blend(
+            flat,
+            corners().map((m) => shade(m, color)),
+          )
+        : css(shade(n, color)),
     });
   };
   const addBoxes = (boxes) => {
     for (const b of boxes) {
       // Thin details (eyes, lenses, team panels) lie on a surface: paint them after it.
       const nearer = Math.min(b.w, b.h, b.d) < 0.019 ? 0.05 : 0;
-      for (const { n, pts } of FACES[b.shape])
+      // Normals scale by the inverse of the size, as in the vertex shader.
+      const turn = (n) =>
+        rotate(norm([n[0] / b.w, n[1] / b.h, n[2] / b.d]), b.angle, b.pitch);
+      const put = (p) => {
+        const r = rotate(
+          [p[0] * b.w, p[1] * b.h, p[2] * b.d],
+          b.angle,
+          b.pitch,
+        );
+        return [r[0] + b.x, r[1] + b.y, r[2] + b.z];
+      };
+      const simple = DISTANT[b.shape] || b.shape,
+        // Fingers and buckles are only a few pixels across in the full view.
+        small = !portrait && Math.max(b.w, b.h, b.d) < 0.1;
+      for (const { n, pts, corners } of FACES[small ? simple : b.shape])
         addFace(
-          pts.map((p) => {
-            const r = rotate(
-              [p[0] * b.w, p[1] * b.h, p[2] * b.d],
-              b.angle,
-              b.pitch,
-            );
-            return [r[0] + b.x, r[1] + b.y, r[2] + b.z];
-          }),
-          // Normals scale by the inverse of the size, as in the vertex shader.
-          rotate(norm([n[0] / b.w, n[1] / b.h, n[2] / b.d]), b.angle, b.pitch),
+          pts.map(put),
+          turn(n),
           b.color,
           nearer,
+          corners && (() => corners.map(turn)),
         );
+      // The simple shapes throw much the same shadow for a fraction of the work.
+      for (const { n, pts } of FACES[simple]) castFace(pts.map(put), turn(n));
     }
   };
   const place = (hold, p) => {
@@ -283,12 +339,12 @@ function paint(ctx, { W, H, frameX, portrait }, figures, haze) {
     return [r[0] + hold.c[0], r[1] + hold.c[1], r[2] + hold.c[2]];
   };
   const addGun = (hold, model) => {
-    for (const t of model.tris)
-      addFace(
-        t.pts.map((p) => place(hold, p)),
-        rotate(t.n, hold.angle, hold.pitch),
-        t.color,
-      );
+    for (const t of model.tris) {
+      const pts = t.pts.map((p) => place(hold, p)),
+        n = rotate(t.n, hold.angle, hold.pitch);
+      castFace(pts, n);
+      addFace(pts, n, t.color);
+    }
   };
   for (const { boxes, hold, gun } of figures) {
     addBoxes(boxes);

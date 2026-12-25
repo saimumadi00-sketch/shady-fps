@@ -1,4 +1,5 @@
 // Sadarghat, Dhaka's river launch terminal: see tdm-maps.js for the rules every map follows.
+import { letter } from "./bangla-signs.js";
 import { enclose, spawnColumns } from "./build.js";
 import { perimeter } from "./dhaka.js";
 import {
@@ -282,7 +283,7 @@ function quay(a, { put, on }) {
     );
 
   // A launch: hull, stacked open decks with painted rails, then bridge and funnel.
-  const launch = (x, z, length, decks, trim) => {
+  const launch = (x, z, length, decks, trim, name) => {
     const deep = 8;
     put(x, 0.7, z, length, 2, deep, white);
     put(x, 0.1, z, length + 0.1, 0.9, deep + 0.1, scarlet);
@@ -327,7 +328,9 @@ function quay(a, { put, on }) {
     on(x - length * 0.36, top + 2.4, z, 0.12, 3, 0.12, steel);
     // Name board along the top deck and lifebuoys on the rail.
     put(x + 1, top + 0.5, z - 3.9, length * 0.45, 0.9, 0.12, trim);
-    put(x + 1, top + 0.5, z - 3.96, length * 0.34, 0.3, 0.1, white);
+    letter(name, 0, top + 0.5, length * 0.4, 0.66, (dx, y, w, h) =>
+      put(x + 1 - dx, y, z - 3.96, w, h, 0.1, white),
+    );
     for (let i = -2; i <= 2; i++)
       put(x + i * length * 0.17, 2.2, z - 4.06, 0.8, 0.1, 0.8, scarlet, {
         ...round,
@@ -336,9 +339,9 @@ function quay(a, { put, on }) {
     // Gangway down to the quay.
     put(x + 3, 1.35, z - 5.2, 1.4, 0.12, 3.2, timber, { pitch: 0.12 });
   };
-  launch(-15, 26.5, 20, 3, blue);
-  launch(15, 27, 19, 2, green);
-  launch(38, 31, 14, 2, scarlet);
+  launch(-15, 26.5, 20, 3, blue, "padma");
+  launch(15, 27, 19, 2, green, "sadarghat");
+  launch(38, 31, 14, 2, scarlet, "dhaka");
 
   // Row boats crossing in the gap between the launches; the first one closes it.
   solid(0.5, 0.25, 27, 4.4, 1.9, 1.1);

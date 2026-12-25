@@ -222,11 +222,13 @@ export class RoomService {
     now = Date.now,
     maxRooms = 20,
     idleTimeoutMs = 5 * 60 * 1000,
+    introSeconds = 0,
   } = {}) {
     if (!Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0)
       throw new Error("idleTimeoutMs must be a positive number.");
     this.now = now;
     this.maxRooms = maxRooms;
+    this.introSeconds = introSeconds;
     this.idleTimeoutMs = idleTimeoutMs;
     this.rooms = new Map();
     this.sessions = new Map();
@@ -366,6 +368,7 @@ export class RoomService {
       throw new Error("The match is already playing.");
     client.lastActivity = this.now();
     room.game.start("normal");
+    room.game.match.intro = this.introSeconds;
     room.interest.clear();
     room.threats.clear();
     for (const c of room.clients.values()) {
@@ -488,6 +491,7 @@ export class RoomService {
         state: g.match.state,
         scores: g.match.scores,
         remaining: g.match.remaining,
+        intro: g.match.intro,
         winner: g.match.winner,
         // Static spawn-point lists stay server-side; clients only draw and label sectors.
         sectors: g.match.sectors?.map(({ spawnPoints, ...s }) => s),

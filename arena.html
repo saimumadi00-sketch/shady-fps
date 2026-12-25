@@ -118,7 +118,7 @@
         <div class="hud-corner">
           <div class="map-plate hud-plate">
             <div class="map-label">
-              <b id="mapName">Yard 07</b
+              <b id="mapName">Old Dhaka</b
               ><span id="modeLabel">Team Deathmatch</span>
             </div>
             <canvas id="minimap" aria-hidden="true"></canvas>
@@ -160,21 +160,26 @@
         <div id="hitmarker" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
-        <!-- Opening seconds of a match: where it is and who is playing. -->
+        <!-- Captions over the match opening; hud.js shows one card per shot. -->
         <div id="intro" hidden>
-          <div class="intro-team cyan-side">
-            <img src="assets/teams/bnp.png" alt="" />
-            <b>BNP</b><em>Your team</em>
-          </div>
           <div class="intro-place">
-            <strong id="introMap">Yard 07</strong>
+            <strong id="introMap">Old Dhaka</strong>
+            <b id="introBangla" lang="bn"></b>
             <span id="introLocation"></span>
             <span id="introRules"></span>
           </div>
+          <div class="intro-team cyan-side">
+            <img src="assets/teams/bnp.png" alt="" />
+            <b>BNP</b><em></em>
+            <span id="introSquadA"></span>
+          </div>
           <div class="intro-team ember-side">
             <img src="assets/teams/bal.svg" alt="" />
-            <b>BAL</b><em>Your team</em>
+            <b>BAL</b><em></em>
+            <span id="introSquadB"></span>
           </div>
+          <strong class="intro-fight">Fight</strong>
+          <span id="introSkip"></span>
         </div>
         <div id="outside" hidden>
           <p role="alert">Get back in the fight</p>
@@ -253,6 +258,7 @@
             <nav aria-label="Main">
               <a href="./arena.html" aria-current="page">Offline</a>
               <a href="./arena.html?online=1&mode=conquest">Private room</a>
+              <button type="button" id="languageToggle" lang="bn">বাংলা</button>
             </nav>
             <!-- The plate is the loadout; Mission and Settings open over it. -->
             <div class="ops-tabs" role="tablist" aria-label="Setup">
@@ -436,7 +442,7 @@
                       id="mapOverview"
                       viewBox="-26 -21 52 41"
                       role="img"
-                      aria-label="Yard 07 map"
+                      aria-label="Old Dhaka map"
                     >
                       <rect
                         class="floor"
@@ -448,16 +454,17 @@
                     </svg>
                     <figcaption>
                       <span class="north" aria-hidden="true">N</span>
-                      <span id="mapCredit">Yard 07, drawn to scale</span>
+                      <span id="mapCredit">Old Dhaka, drawn to scale</span>
                     </figcaption>
                   </figure>
                   <div>
                     <p class="map-tagline" id="tagline">
-                      Three lanes, ten fighters, one yard
+                      One bazaar street, six galis, two courtyards
                     </p>
                     <p id="briefDescription" class="body">
-                      A sunlit freight terminal. Take a flank, hold the crossing
-                      and keep your team ahead.
+                      Puran Dhaka's crowded lanes. Fight down the bazaar between
+                      rickshaws and tea stalls, or slip through the galis and
+                      courtyard houses to flank.
                     </p>
                     <!-- Score and time limits are copied into match rules on start/restart, not mid-match. -->
                     <div class="fields rule-fields">
@@ -500,7 +507,7 @@
           <footer class="deploy-bar">
             <div class="op-title">
               <h1>
-                <span id="briefMapName">Yard 07</span>
+                <span id="briefMapName">Old Dhaka</span>
                 <small id="briefMode">Team Deathmatch</small>
               </h1>
               <p class="summary">

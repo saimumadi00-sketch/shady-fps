@@ -17,6 +17,8 @@ export class MatchManager {
     this.rules = rules;
     this.mode = "tdm";
     this.state = "menu";
+    // Seconds of opening animation still to run; play and the clock wait for it.
+    this.intro = 0;
     this.scores = [0, 0];
     this.remaining = rules.duration;
     this.winner = null;
@@ -24,6 +26,7 @@ export class MatchManager {
   // Reset scores and timer without rebuilding the actor roster.
   start() {
     this.state = "playing";
+    this.intro = 0;
     this.scores = [0, 0];
     this.remaining = this.rules.duration;
     this.winner = null;
@@ -56,15 +59,15 @@ export class TeamManager {
   static createActors() {
     const names = [
       "You",
-      "Silt",
-      "Beacon",
-      "Ferry",
-      "Reed",
-      "Copper",
-      "Ember",
-      "Rivet",
-      "Clay",
-      "Flint",
+      "Rahim",
+      "Karim",
+      "Jamal",
+      "Sumon",
+      "Rafiq",
+      "Hasan",
+      "Kamal",
+      "Babul",
+      "Shafiq",
     ];
     return names.map((name, id) => ({
       id,
@@ -147,6 +150,10 @@ export function outOfAmmo(a) {
 }
 // Enemies within this many metres of an owned sector disable spawning there.
 export const FORWARD_SPAWN_CLEARANCE = 20;
+// Respawning beside a teammate: how close to them, and how far from any living enemy. The wide
+// clearance is tried with every teammate before the narrow one.
+const MATE_SPAWN = { min: 2.5, max: 8, tries: 24, clearances: [26, 18] };
+export const ENEMY_SPAWN_CLEARANCE = 18;
 export class SpawnManager {
   // Use the owning simulation for world queries and match-level bookkeeping.
   constructor(game) {
@@ -188,15 +195,82 @@ export class SpawnManager {
       }
     return p;
   }
+  // A random spot beside the living teammate closest to where `a` fell: open ground they could
+  // walk to in a straight line, away from every enemy and out of their sight. A teammate an enemy
+  // can see is in a fight, so the next closest is tried, then random ground around the team's own
+  // points. Null (enemies watch all of it) leaves the choice to `spawn`.
+  randomSpot(a) {
+    const g = this.game,
+      { arena } = g,
+      { min, max, tries, clearances } = MATE_SPAWN,
+      enemies = g.actors.filter((e) => e.team !== a.team && e.alive),
+      mates = g.actors
+        .filter(
+          (o) =>
+            o !== a &&
+            o.team === a.team &&
+            o.alive &&
+            o.y < 0.1 &&
+            !arena.outside(o) &&
+            !enemies.some((e) => arena.visible(e, o)),
+        )
+        .sort((p, q) => distance(p, a) - distance(q, a));
+    const suits = (p, mate, clearance) => {
+      if (arena.outside(p)) return false;
+      const steps = Math.ceil(distance(p, mate) / 0.4);
+      for (let i = 1; i <= steps; i++)
+        if (
+          arena.blocked(
+            mate.x + ((p.x - mate.x) * i) / steps,
+            mate.z + ((p.z - mate.z) * i) / steps,
+          )
+        )
+          return false;
+      return (
+        g.actors.every(
+          (o) => o === a || !o.alive || distance(o, p) >= BODY_GAP,
+        ) &&
+        enemies.every(
+          (e) => distance(e, p) >= clearance && !arena.visible(e, p),
+        )
+      );
+    };
+    const base = arena.spawns[a.team],
+      beside = mates.map((m) => () => m),
+      atBase = [() => base[Math.floor(g.random() * base.length)]];
+    // Every teammate at the wider clearance, then the narrower one, and only then the base.
+    for (const [clearance, pick] of [beside, atBase].flatMap((group) =>
+      clearances.flatMap((c) => group.map((p) => [c, p])),
+    ))
+      for (let i = 0; i < tries; i++) {
+        const from = pick(),
+          turn = g.random() * Math.PI * 2,
+          reach = min + g.random() * (max - min),
+          p = {
+            x: from.x + Math.cos(turn) * reach,
+            y: 0,
+            z: from.z + Math.sin(turn) * reach,
+          };
+        if (suits(p, from, clearance))
+          return { x: p.x, z: p.z, yaw: from.yaw ?? null };
+      }
+    return null;
+  }
+  // Back into a running match: beside a teammate, except in Conquest, where the sectors a team
+  // holds decide where it may deploy.
+  respawn(a) {
+    this.spawn(a, this.game.match.sectors ? null : this.randomSpot(a));
+  }
   // Conquest spawns favour the uncontested owned point nearest the fight; TDM favours safety.
-  spawn(a) {
+  // `beside` is a spot already chosen, used instead of the team's own points.
+  spawn(a, beside = null) {
     // Repair invalid equipped IDs before restoring only the class inventory.
     if (!canEquip(a, a.weapon)) a.weapon = kitOf(a).primary;
     const g = this.game,
       sectors = g.match.sectors;
     let best = null,
       score = -Infinity;
-    for (const p of this.candidates(a.team)) {
+    for (const p of beside ? [] : this.candidates(a.team)) {
       let nearest = 50;
       for (const enemy of g.actors)
         if (enemy.team !== a.team && enemy.alive)
@@ -227,14 +301,14 @@ export class SpawnManager {
       }
     }
     // If every point is taken, step to the nearest clear spot so no one deploys inside a body.
-    const spot = this.clearSpot(best, a);
+    const spot = beside || this.clearSpot(best, a);
     // Reset transient combat/movement state while preserving identity, score, and equipped weapon.
     Object.assign(a, {
       x: spot.x,
       z: spot.z,
       y: 0,
       vy: 0,
-      yaw: a.team ? -Math.PI / 2 : Math.PI / 2,
+      yaw: beside?.yaw ?? (a.team ? -Math.PI / 2 : Math.PI / 2),
       pitch: 0,
       eye: 1.58,
       hp: 100,
@@ -285,9 +359,9 @@ export class SpawnManager {
       viewPitch: null,
       // Clients tag absolute view angles with this counter so stale aim cannot override a respawn.
       spawnId: (a.spawnId || 0) + 1,
-      spawnSector: best.sector?.id || null,
+      spawnSector: best?.sector?.id || null,
     });
-    if (best.sector) {
+    if (best?.sector) {
       const message = "DEPLOYED AT " + best.sector.id;
       if (a === g.player) {
         g.notice = message;

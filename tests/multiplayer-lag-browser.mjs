@@ -42,13 +42,13 @@ for (const jitterMs of [0, 40]) {
     const [host, friend] = await Promise.all(contexts.map((c) => c.newPage()));
     for (const page of [host, friend])
       page.on("pageerror", (error) => errors.push(error.message));
-    await host.goto(base + "/arena.html?online=1&mode=tdm&debug=1");
+    await host.goto(base + "/arena.html?online=1&mode=tdm&map=lalbagh&debug=1");
     await host.waitForFunction(() => !!window.__arena);
     await host.click("#createRoom");
     await host.waitForFunction(() => __arena.network?.ready);
     const code = await host.inputValue("#roomCode");
     await friend.goto(
-      base + `/arena.html?online=1&mode=tdm&room=${code}&debug=1`,
+      base + `/arena.html?online=1&mode=tdm&map=lalbagh&room=${code}&debug=1`,
     );
     await friend.waitForFunction(() => !!window.__arena);
     await friend.selectOption("#roomTeam", "1");
@@ -62,6 +62,9 @@ for (const jitterMs of [0, 40]) {
       await page.click("#play");
       await page.evaluate(() => {
         __arena.quality.scale = 0.25;
+        // Skip the scenery: software drawing of a whole map delays inputs past the server's
+        // 350 ms rewind limit, and this test is about the network.
+        __arena.renderer.staticBatches = [];
       });
     }
     const room = app.service.rooms.get(code),
@@ -75,7 +78,7 @@ for (const jitterMs of [0, 40]) {
       target = game.actors[5];
     const position = (actor, z) =>
       Object.assign(actor, {
-        x: 8,
+        x: -24,
         z,
         y: 0,
         yaw: 0,
@@ -87,8 +90,8 @@ for (const jitterMs of [0, 40]) {
         cooldown: 0,
         vy: 0,
       });
-    position(shooter, -16);
-    position(target, -12);
+    position(shooter, 0);
+    position(target, 4);
     // New lives make the clients adopt the test facing and discard old prediction.
     shooter.spawnId++;
     target.spawnId++;
@@ -102,7 +105,7 @@ for (const jitterMs of [0, 40]) {
             Math.abs((game.renderPlayer?.x ?? 0) - game.player.x) < 0.05
           );
         },
-        page === host ? -16 : -12,
+        page === host ? 0 : 4,
       );
       await page.evaluate(() => {
         __arena.input.active = true;
@@ -222,16 +225,18 @@ for (const jitterMs of [0, 40]) {
       `movement waited a round trip: ${JSON.stringify(movement)}`,
     );
 
-    // Strafe through the clear north lane using the second player's input transport.
+    // Strafe across Lalbagh's open west lawn using the second player's input transport.
     await friend.evaluate(() => {
       __arena.input.active = true;
       __arena.input.aim = true;
       __arena.input.keys.add("KeyC");
       __arena.input.keys.add("KeyD");
     });
+    // A slow software-drawn page can queue inputs past the server's 350 ms rewind limit, so
+    // fire once the queue is back to what the simulated round trip accounts for.
     await host.waitForFunction(() => {
       const actor = __arena.game.renderActors?.find((a) => a.id === 5);
-      return actor && actor.x > 8.8;
+      return actor?.x > -23.2 && __arena.network.movement.pending.length < 18;
     });
     await host.bringToFront();
     const shots = [];
@@ -257,6 +262,8 @@ for (const jitterMs of [0, 40]) {
           yaw,
           pitch,
           shooter: { x: actor.x, y: actor.y, z: actor.z, eye: actor.eye },
+          targetX: target.x,
+          rewindX: pose?.x,
           targetZ: target.z,
           rewindZ: pose?.z,
           liveHit,
@@ -288,6 +295,7 @@ for (const jitterMs of [0, 40]) {
       requestAnimationFrame(release);
       return {
         renderTime: network.interpolation.renderTime,
+        targetX: target.x,
         targetZ: target.z,
         time: game.time,
         fps: __arena.quality.fps,

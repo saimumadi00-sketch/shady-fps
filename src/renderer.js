@@ -2,7 +2,7 @@
 import { drawCharacter } from "./characters.js";
 import { GaitTracker } from "./character-gait.js";
 import { cameraMatrix } from "./math.js";
-import { SHAPES, SHAPE_NAMES } from "./shapes.js";
+import { DISTANT, SHAPES, SHAPE_NAMES } from "./shapes.js";
 import { gpuPreference, GpuTimer } from "./frame-timings.js";
 import { reloadPose, animateWeapon } from "./reload-animation.js";
 import { weaponMesh, weaponAim } from "./weapon-models.js";
@@ -306,13 +306,17 @@ export class Renderer {
     g.uniform1f(this.firstPerson, 0);
     g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
     this.drawCalls = 0;
-    // Use the player camera during a match and an overview camera behind the start menu.
-    const inGame = game.match.state !== "menu",
-      cam = inGame
-        ? { x: p.x, y: p.y + p.eye, z: p.z, yaw: p.yaw, pitch: p.pitch }
-        : { x: -21, y: 12, z: 22, yaw: 0.72, pitch: -0.4 };
+    // Use the player camera during a match and an overview camera behind the start menu. The
+    // match opening (match-intro.js) supplies its own camera and cast, and shows no viewmodel.
+    const cinema = game.cinema,
+      inGame = game.match.state !== "menu" && !cinema,
+      cam = cinema
+        ? { ...cinema.camera }
+        : inGame
+          ? { x: p.x, y: p.y + p.eye, z: p.z, yaw: p.yaw, pitch: p.pitch }
+          : { x: -21, y: 12, z: 22, yaw: 0.72, pitch: -0.4 };
     // ADS narrows the world view; reloading temporarily returns to the normal field of view.
-    const baseFov = this.customization?.fov || 83;
+    const baseFov = cinema?.camera.fov || this.customization?.fov || 83;
     const now = performance.now();
     const sinceLast = (now - (this.viewTime ?? now)) / 1000,
       elapsed = Math.min(sinceLast, 0.05);
@@ -363,7 +367,11 @@ export class Renderer {
     // Muzzle flash light: full on the frame of the shot, gone within the flash's 55 ms.
     g.uniform1f(
       this.muzzle,
-      inGame && p.alive ? Math.min(1, Math.max(0, p.flash || 0) / 0.055) : 0,
+      // The opening borrows it as a soft lamp by the camera, for squads standing in shade.
+      cinema?.camera.light ||
+        (inGame && p.alive
+          ? Math.min(1, Math.max(0, p.flash || 0) / 0.055)
+          : 0),
     );
     if (inGame) {
       cam.pitch += this.punch.pitch;
@@ -426,6 +434,8 @@ export class Renderer {
           pitch,
         );
     };
+    const addDistant = (x, y, z, w, h, d, color, angle, pitch, shape) =>
+      add(x, y, z, w, h, d, color, angle, pitch, DISTANT[shape] || shape);
     for (const s of game.match.sectors || []) {
       const color = s.contested
         ? [1, 0.85, 0.3]
@@ -443,14 +453,27 @@ export class Renderer {
       }
     }
     // Everyone keeps stepping, in view or not, so nobody is caught mid-reset on turning round.
-    this.gaits.update(game.renderActors || game.actors, sinceLast);
-    for (const a of game.renderActors || game.actors) {
+    const cast = cinema?.actors || game.renderActors || game.actors;
+    for (const b of cinema?.boxes || [])
+      add(b.x, b.y, b.z, b.w, b.h, b.d, b.color, b.angle, b.pitch, b.shape);
+    this.gaits.update(cast, sinceLast);
+    for (const a of cast) {
       if (!a.alive || (a === p && inGame)) continue;
       const dx = a.x - cam.x,
         dz = a.z - cam.z; // Cheap conservative horizontal view culling.
       if (inGame && dx * Math.sin(cam.yaw) - dz * Math.cos(cam.yaw) < -3)
         continue;
-      drawCharacter(add, a, time, quality.shadows, true, this.gaits.get(a.id));
+      // A narrow view (a scope) brings the detail back.
+      const far =
+        Math.hypot(dx, dz) * Math.tan(fov / 2) > (quality.lite ? 7 : 16);
+      drawCharacter(
+        far ? addDistant : add,
+        a,
+        time,
+        quality.shadows,
+        true,
+        this.gaits.get(a.id),
+      );
     }
     // Respect the adaptive visual-effect budget.
     this.fx.draw(add, quality.effects * 5);

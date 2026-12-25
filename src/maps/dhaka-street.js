@@ -1,5 +1,6 @@
 // Everything standing in or strung over Old Dhaka's bazaar, galis and back lanes. The vehicles,
 // stalls and cargo are shared with the other Dhaka maps.
+import { letter } from "./bangla-signs.js";
 import {
   signs,
   green,
@@ -298,8 +299,9 @@ export function teaStall(a, x, z) {
     for (const x of [-1.25, 1.25]) {
       put(x, 1.1, 0, 0.1, 2.2, 1.8, wood, false);
       put(x * 1.045, 1.5, 0, 0.04, 0.9, 1.3, k ? yellow : mint, false);
-      put(x * 1.06, 1.5, 0, 0.6, 0.04, 0.6, cream, false, discX);
-      put(x * 1.075, 1.5, 0, 0.04, 0.3, 0.3, cloth, false, { pitch: Q / 2 });
+      letter("tea", 0, 1.5, 1.1, 0.62, (z, y, w, h) =>
+        put(x * 1.06, y, -Math.sign(x) * z, 0.04, h, w, cloth, false),
+      );
     }
     for (let i = 0; i < 5; i++)
       put(
@@ -453,6 +455,11 @@ export function truck(a, x, z) {
       put(2.33, y, 0, 0.04, 0.05, 0.76, steel, false);
     put(2.34, 0.48, 0, 0.12, 0.2, 1.96, scarlet, false);
 
+    // What every truck here carries: "all Bangladesh, 5 tonnes".
+    for (const s of [-1, 1])
+      letter("truck", 0, 2.05, 2.8, 0.27, (x, y, w, h) =>
+        put(-0.6 + s * x, y, s * 0.98, w, h, 0.02, scarlet, false),
+      );
     // Crown board over the cab, painted with a sunrise.
     put(1, 2.24, 0, 0.06, 0.6, 1.84, paint, false);
     put(1.04, 2.24, 0, 0.05, 0.46, 1.68, cream, false);

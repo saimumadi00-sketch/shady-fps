@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { drawCharacter } from "../src/characters.js";
-import { SHAPES } from "../src/shapes.js";
+import { DISTANT, SHAPES } from "../src/shapes.js";
 import { WEAPONS, hitboxes } from "../src/weapons.js";
 import {
   elbowAt,
@@ -60,16 +60,22 @@ for (const classId of ["assault", "engineer", "recon", "support"])
           triangles += SHAPES[shape].length / 18;
         }
         assert.ok(parts.length <= 100, `${parts.length} instances`);
-        assert.ok(triangles <= 3200, `${triangles} triangles`);
+        // Up close; from afar the DISTANT shapes stand in.
+        assert.ok(triangles <= 9500, `${triangles} triangles`);
         // Ten soldiers must fit in half of a shape's buffer.
-        assert.ok(Math.max(...Object.values(used)) <= 40);
+        assert.ok(Math.max(...Object.values(used)) <= 50);
+        const afar = parts.reduce(
+          (sum, { shape }) => sum + SHAPES[DISTANT[shape] || shape].length / 18,
+          0,
+        );
+        assert.ok(afar <= 5000, `${afar} triangles from afar`);
         assert.equal(parts.filter(isGun).length, 0);
       }
     assert.equal(draw(classId, 0, false).filter(isGun).length, 1);
   });
 
 test("the headgear stays on the head hitbox in every stance", () => {
-  // The team band is the one cylinder this shallow.
+  // The team band is the one tube this shallow.
   for (const pose of [
     {},
     { aim: true },
@@ -82,7 +88,7 @@ test("the headgear stays on the head hitbox in every stance", () => {
     for (const classId of ["assault", "engineer", "recon", "support"]) {
       const head = hitboxes({ x: 0, y: 0, z: 0, ...pose })[1],
         parts = draw(classId, 0, true, pose),
-        drums = parts.filter(({ shape }) => shape === "cylinder"),
+        drums = parts.filter(({ shape }) => shape === "tube"),
         band = drums.find(({ n }) => n[4] >= 0.036 && n[4] <= 0.04);
       assert.ok(Math.abs(band.n[0] - head.x) < 0.04);
       assert.ok(Math.abs(band.n[1] - head.y) < head.h / 2);

@@ -1,12 +1,11 @@
 {
-  "version": "725416c6088f",
+  "version": "0c150b701d2b",
   "files": [
     "index.html",
     "arena.html",
     "game.js",
     "style.css",
     "hud.css",
-    "assets/yard-map.svg",
     "assets/teams/bnp.png",
     "assets/teams/bal.svg",
     "assets/fonts/inter-latin.woff2",
@@ -40,7 +39,7 @@
     "assets/audio/death.wav",
     "sw.js"
   ],
-  "rawBytes": 1445705,
-  "gzipBytes": 1206617,
-  "brotliBytes": 1188337
+  "rawBytes": 1494208,
+  "gzipBytes": 1220098,
+  "brotliBytes": 1198356
 }

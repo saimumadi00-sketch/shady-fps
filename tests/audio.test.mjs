@@ -141,7 +141,8 @@ test("walls muffle positioned sounds; open ground and low crates do not", async 
   const { propagation, lineOfSound, OCCLUDED } =
     await import("../src/audio.js");
   const { Arena } = await import("../src/world.js");
-  const blocked = lineOfSound(new Arena());
+  const { practiceRange } = await import("./practice-range.mjs");
+  const blocked = lineOfSound(practiceRange(new Arena()));
   const ear = { x: -6, y: 1.58, z: 0 };
   // The central block (3.4 m wide at x=0) stands between these two points.
   assert.equal(blocked(ear, { x: 6, y: 0, z: 0 }), true);

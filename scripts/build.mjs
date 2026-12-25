@@ -35,7 +35,6 @@ await writeFile("dist/arena.html", html);
 // The root forwards to the front end (arena.html), keeping query strings for shared links.
 await writeFile("dist/index.html", await readFile("index.html", "utf8"));
 await mkdir("dist/assets", { recursive: true });
-await cp("assets/yard-map.svg", "dist/assets/yard-map.svg");
 // The interface typeface ships with the build so the offline cache has it (Inter, SIL OFL 1.1).
 await cp("assets/fonts", "dist/assets/fonts", { recursive: true });
 await cp("assets/teams", "dist/assets/teams", { recursive: true });
@@ -50,7 +49,6 @@ const files = [
   "game.js",
   "style.css",
   "hud.css",
-  "assets/yard-map.svg",
   "assets/teams/bnp.png",
   "assets/teams/bal.svg",
   "assets/fonts/inter-latin.woff2",

@@ -25,7 +25,7 @@ try {
   await page.evaluate(() => {
     const g = __arena.game;
     g.bots.update = () => {};
-    Object.assign(g.player, { x: -15, z: -15, yaw: Math.PI / 2, pitch: 0 });
+    Object.assign(g.player, { x: -15, z: 16, yaw: Math.PI / 2, pitch: 0 });
   });
   const before = await page.evaluate(() => __arena.game.player.yaw);
   await page.mouse.move(660, 370);
@@ -59,7 +59,7 @@ try {
     const g = __arena.game;
     Object.assign(g.player, {
       x: -12,
-      z: -15,
+      z: 16,
       y: 0,
       yaw: Math.PI / 2,
       pitch: 0,
@@ -68,8 +68,8 @@ try {
     for (const a of g.actors) a.alive = false;
     g.player.alive = true;
     for (const [id, z] of [
-      [1, -16],
-      [5, -14],
+      [1, 15],
+      [5, 17],
     ])
       Object.assign(g.actors[id], {
         alive: true,

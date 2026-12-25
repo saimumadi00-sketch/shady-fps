@@ -10,10 +10,6 @@ const VIEWS = {
   dhaka: { at: [2.5, 2.2], yaw: 1.42, pitch: 0.07 },
   sadarghat: { at: [-20, 16.5], yaw: 1.35, pitch: 0.08 },
   lalbagh: { at: [-23, 3], yaw: 1.45, pitch: 0.08 },
-  yard: { at: [-6, 15], yaw: 0.35 },
-  railcut: { at: [-26, 12], yaw: 1.1 },
-  foundry: { at: [-5.3, 4], yaw: 1.2 },
-  quarry: { at: [-22, 0], yaw: 1.57 },
   // Its plain grey walls are warmed to sandstone.
   outpost: { at: [-6, 3], yaw: 1.2, tint: [1.32, 1.02, 0.74] },
 };
@@ -27,7 +23,7 @@ const DAY = { zenith: [0.16, 0.5, 0.78], horizon: [1, 0.86, 0.66] },
   ],
   CLOUD = [1.3, 1.26, 1.2];
 
-// The older maps are muted and stop at their walls: lift their colour and add hills and clouds.
+// Outpost is muted and stops at its walls: lift its colour and add hills and clouds.
 function dress(boxes, tint = [1, 1, 1]) {
   const lively = ([r, g, b]) => {
       const grey = (r + g + b) / 3;

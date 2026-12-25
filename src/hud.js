@@ -11,9 +11,6 @@ const HIT_MARKER_MS = Object.freeze({ body: 200, head: 260, kill: 520 });
 const COMPASS_PX = 4;
 const LOW_HEALTH = 35;
 const OWNERS = ["cyan", "ember"];
-// Length of the match intro, and of the fade that ends it, in seconds of match time.
-const INTRO = 4,
-  INTRO_FADE = 0.4;
 // Write to the page only when a value differs from the last one written.
 function text(node, value) {
   value = String(value);
@@ -133,6 +130,9 @@ export class HUDController {
       "deathNote",
       "intro",
       "introRules",
+      "introSquadA",
+      "introSquadB",
+      "introSkip",
       "outside",
       "outsideTime",
       "outsideBar",
@@ -418,14 +418,7 @@ export class HUDController {
     // The control reminder leaves after the opening seconds, unless the mouse needs explaining.
     n.hint.hidden =
       n.hint.dataset.keep !== "true" && m.rules.duration - m.remaining > 20;
-    const played = m.rules.duration - m.remaining;
-    n.intro.hidden = m.state !== "playing" || played >= INTRO;
-    data(n.intro, "leaving", played > INTRO - INTRO_FADE);
-    if (!n.intro.hidden)
-      text(
-        n.introRules,
-        `${m.mode === "conquest" ? "Conquest" : "Team Deathmatch"} · ${document.getElementById("scoreTarget").textContent}`,
-      );
+    this.intro(game, m);
     this.death(game, a, m);
     this.minimap.draw(game, {
       fov: renderer?.customization?.fov,
@@ -501,6 +494,38 @@ export class HUDController {
         slot.shape.alt = WEAPONS[index].label;
       }
     });
+  }
+  // Captions over the match opening: one card per shot (see match-intro.js).
+  intro(game, m) {
+    const n = this.nodes,
+      shot = game.cinema?.shot;
+    n.intro.hidden = !shot;
+    if (!shot) return;
+    data(
+      n.intro,
+      "card",
+      shot === "own" || shot === "enemy" ? OWNERS[game.cinema.team] : shot,
+    );
+    text(
+      n.introRules,
+      `${m.mode === "conquest" ? "Conquest" : "Team Deathmatch"} · ${document.getElementById("scoreTarget").textContent}`,
+    );
+    for (const [team, node] of [n.introSquadA, n.introSquadB].entries())
+      text(
+        node,
+        game.actors
+          .filter((a) => a.team === team)
+          .map((a) => a.name)
+          .join("  ·  "),
+      );
+    text(
+      n.introSkip,
+      game.online || shot === "drop"
+        ? ""
+        : document.body.classList.contains("touch-mode")
+          ? "Skip"
+          : "Press Enter to skip",
+    );
   }
   // Who got you, when you return, and what the death cost.
   death(game, a, m) {

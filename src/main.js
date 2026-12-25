@@ -15,6 +15,8 @@ import { OfflineSimulation } from "./game.js";
 import { Renderer } from "./renderer.js";
 import { HUDController } from "./hud.js";
 import { TEAM_NAMES } from "./world.js";
+import { speakBangla, translate } from "./bangla.js";
+import { MatchIntro, INTRO_SECONDS, DROP_SECONDS } from "./match-intro.js";
 import { Customization } from "./customization.js";
 import { settingsPanelHTML, mountKeybinds } from "./settings-panel.js";
 import { actionKeys, keyLabel } from "./bindings.js";
@@ -101,6 +103,15 @@ try {
     quality = new QualityManager(settings),
     timings = new FrameTimings(),
     audio = new AudioManager(settings);
+  // Changing language reloads: the page is only ever rewritten from English.
+  const bangla = settings.values.language === "bn";
+  $("languageToggle").textContent = bangla ? "English" : "বাংলা";
+  $("languageToggle").lang = bangla ? "en" : "bn";
+  $("languageToggle").onclick = () => {
+    settings.set("language", bangla ? "en" : "bn");
+    location.reload();
+  };
+  if (bangla) speakBangla();
   input = new InputManager($("canvas"), pause, controls);
   mountKeybinds(document, settings);
   $("progress").textContent = "30%";
@@ -163,6 +174,8 @@ try {
     $("briefDescription").textContent = map.description;
     $("tagline").textContent = map.tagline;
     $("introMap").textContent = map.name;
+    // In English the opening still shows the place's own name.
+    if (!bangla) $("introBangla").textContent = translate(map.name);
     $("introLocation").textContent = map.location || map.tagline;
     $("mapOverview").outerHTML = tdmOverview(game.arena, "mapOverview");
     $("mapCredit").textContent =
@@ -333,6 +346,22 @@ try {
     controls();
     if (game.match.state === "playing") await input.lock();
   }
+  // Browser tests (?debug) start straight in play unless they ask for the opening.
+  const matchIntro = new MatchIntro(game.arena),
+    showIntro = !params.has("debug") || params.has("intro");
+  // Only Enter or the Skip button jumps to the last shot: a double-clicked Deploy or an early W
+  // must not cut the opening. Online it is shared, so it runs in full.
+  const skipIntro = (e) => {
+    if (
+      !network &&
+      input.active &&
+      !e.repeat &&
+      (e.code === "Enter" || e.target.closest?.("#introSkip"))
+    )
+      game.match.intro = Math.min(game.match.intro, DROP_SECONDS);
+  };
+  window.addEventListener("keydown", skipIntro, { capture: true });
+  window.addEventListener("pointerdown", skipIntro, { capture: true });
   // Apply saved match rules before resetting scores, actors, and timers.
   function start() {
     if (network) {
@@ -349,6 +378,7 @@ try {
       selectedClass,
       selectedPrimary,
     );
+    if (showIntro) game.match.intro = INTRO_SECONDS;
     quality.configure();
     resume();
   }
@@ -616,6 +646,7 @@ try {
       while (accumulator >= fixed) {
         if (!network) game.update(fixed, settings.aim);
         else {
+          game.match.intro = Math.max(0, game.match.intro - fixed);
           game.hit = Math.max(0, game.hit - fixed);
           game.hurt = Math.max(0, game.hurt - fixed);
         }
@@ -636,6 +667,23 @@ try {
       $("end").dataset.winner = String(game.match.winner);
     }
     if (network && game.match.state === "playing") network.updateView(raw);
+    // Camera and cast of the match opening; null once play is live.
+    game.cinema =
+      game.match.intro > 0 && $("menu").hidden
+        ? matchIntro.frame(
+            game,
+            game.match.intro,
+            renderer.customization?.fov || 83,
+            document.body.classList.contains("reduced-motion") ||
+              matchMedia("(prefers-reduced-motion: reduce)").matches,
+          )
+        : null;
+    if (game.cinema) {
+      // Presses made while watching must not fire or reload on the first live tick.
+      input.actions.clear();
+      input.dx = input.dy = 0;
+    }
+    document.body.classList.toggle("cinema", Boolean(game.cinema));
     // Static menus do not need a full-rate GPU loop.
     idleRenderTime += raw;
     // Behind the setup screen nothing is visible, so one frame every few seconds is enough.
@@ -644,11 +692,20 @@ try {
       network?.renderActors(now);
       // Surround audio: the listener follows the camera; footsteps come from (interpolated) poses.
       if (game.match.state === "playing") {
-        const p = game.renderPlayer || game.player;
-        audio.setListener(p.x, p.y + p.eye, p.z, p.yaw, p.pitch);
+        const p = game.renderPlayer || game.player,
+          c = game.cinema;
+        if (c)
+          audio.setListener(
+            c.camera.x,
+            c.camera.y,
+            c.camera.z,
+            c.camera.yaw,
+            c.camera.pitch,
+          );
+        else audio.setListener(p.x, p.y + p.eye, p.z, p.yaw, p.pitch);
         footsteps.update(
-          game.renderActors || game.actors,
-          p.id,
+          c?.actors || game.renderActors || game.actors,
+          c ? -1 : p.id,
           (kind, volume, source) => audio.play(kind, volume, 0, source),
         );
         impacts.update(game.effects, (kind, volume, source) =>

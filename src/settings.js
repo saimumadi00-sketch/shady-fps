@@ -51,6 +51,7 @@ export class SettingsManager {
       showStats: false,
       reducedMotion: false,
       callsign: "",
+      language: /^bn\b/.test(navigator.language) ? "bn" : "en",
       fov: 83,
       crosshair: CROSSHAIRS[0],
       bindings: normalizeBindings(null),
@@ -94,6 +95,7 @@ export class SettingsManager {
   }
   normalize() {
     const v = this.values;
+    if (!["en", "bn"].includes(v.language)) v.language = "en";
     if (!["low", "medium", "high"].includes(v.quality)) v.quality = "medium";
     if (!["easy", "normal", "hard"].includes(v.difficulty))
       v.difficulty = "normal";
