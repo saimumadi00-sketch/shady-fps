@@ -6,7 +6,8 @@ import { street } from "./dhaka-street.js";
 import { skyline } from "./dhaka-skyline.js";
 
 // Dress the boundary wall: painted base, coping, pilasters and faded folk-art panels.
-function perimeter(a) {
+// `south` is false where the map ends at the river instead of a wall.
+export function perimeter(a, south = true) {
   const paint = [signs[1], signs[2], pink, signs[3], signs[0]];
   // `put(along, y, width, height, out, color, shape)` places one piece on the wall face.
   const run = (length, step, put) => {
@@ -34,22 +35,23 @@ function perimeter(a) {
     }
   };
   for (const s of [-1, 1]) {
-    run(56, 7, (side, y, w, h, out, color, shape = "box") => {
-      const flat = shape === "cylinder";
-      Object.assign(
-        a.box(
-          side,
-          y,
-          s * (19 - out / 2),
-          w,
-          flat ? out : h,
-          flat ? h : out,
-          color,
-          false,
-        ),
-        { shape, pitch: flat ? Math.PI / 2 : 0 },
-      );
-    });
+    if (s < 0 || south)
+      run(56, 7, (side, y, w, h, out, color, shape = "box") => {
+        const flat = shape === "cylinder";
+        Object.assign(
+          a.box(
+            side,
+            y,
+            s * (19 - out / 2),
+            w,
+            flat ? out : h,
+            flat ? h : out,
+            color,
+            false,
+          ),
+          { shape, pitch: flat ? Math.PI / 2 : 0 },
+        );
+      });
     run(38, 6.4, (side, y, w, h, out, color, shape = "box") => {
       const flat = shape === "cylinder";
       Object.assign(
@@ -72,6 +74,7 @@ function perimeter(a) {
 export const DHAKA = {
   id: "dhaka",
   name: "Old Dhaka",
+  location: "Shankhari Bazar, Puran Dhaka",
   tagline: "One bazaar street, six galis, two courtyards",
   description:
     "Puran Dhaka's crowded lanes. Fight down the bazaar between rickshaws and tea stalls, or slip through the galis and courtyard houses to flank.",

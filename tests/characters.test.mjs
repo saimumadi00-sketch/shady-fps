@@ -76,6 +76,8 @@ test("the headgear stays on the head hitbox in every stance", () => {
     { pitch: 1.4, aim: true },
     { pitch: -1.4 },
     { crouched: true, aim: true },
+    { moving: true },
+    { moving: true, sprinting: true },
   ])
     for (const classId of ["assault", "engineer", "recon", "support"]) {
       const head = hitboxes({ x: 0, y: 0, z: 0, ...pose })[1],

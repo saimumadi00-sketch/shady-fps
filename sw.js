@@ -25,6 +25,8 @@ const FILES = [
   "./src/maps/dhaka-skyline.js",
   "./src/maps/dhaka-street.js",
   "./src/maps/freedm-dm01.js",
+  "./src/maps/lalbagh.js",
+  "./src/maps/sadarghat.js",
   "./src/maps/tdm-maps.js",
   "./src/renderer.js",
   "./src/frame-timings.js",

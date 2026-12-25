@@ -6,6 +6,8 @@ export const TEAM_COLORS = [
   [0.25, 0.78, 0.72],
   [0.96, 0.38, 0.19],
 ];
+// Shown wherever a team is named; the code itself says "cyan" (0) and "ember" (1) for colours.
+export const TEAM_NAMES = Object.freeze(["BNP", "BAL"]);
 // Conquest layout in FreeDM map cells (column, row): shared by the arena and the lobby's map.
 export const CONQUEST_LAYOUT = Object.freeze({
   sectors: Object.freeze([
@@ -152,9 +154,17 @@ export class Arena {
     )
       a.z += dz;
   }
+  // Past the playable floor: only maps with an open edge let anyone get here.
+  outside(a) {
+    return Boolean(
+      this.bounds &&
+      (Math.abs(a.x) > this.bounds.w / 2 || Math.abs(a.z) > this.bounds.d / 2),
+    );
+  }
   // Choose the highest supporting solid below the actor, allowing a small step tolerance.
+  // A map may set `ground(x, z)` where its bare ground is not level.
   floor(x, z, y) {
-    let top = 0;
+    let top = this.ground ? this.ground(x, z) : 0;
     for (const b of this.solids) {
       const t = b.y + b.h / 2;
       if (

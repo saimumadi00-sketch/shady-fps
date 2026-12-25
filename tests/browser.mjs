@@ -165,7 +165,7 @@ try {
   await browser.close();
   throw e;
 }
-assert.equal(await page.locator("#winner").textContent(), "Cyan wins");
+assert.equal(await page.locator("#winner").textContent(), "BNP wins");
 await page.screenshot({ path: "artifacts/match-end.png" });
 await page.click("#restart");
 await page.waitForFunction(() => document.pointerLockElement !== null);

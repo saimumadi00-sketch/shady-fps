@@ -1,5 +1,5 @@
 {
-  "version": "ce01fc5d70bb",
+  "version": "725416c6088f",
   "files": [
     "index.html",
     "arena.html",
@@ -7,6 +7,8 @@
     "style.css",
     "hud.css",
     "assets/yard-map.svg",
+    "assets/teams/bnp.png",
+    "assets/teams/bal.svg",
     "assets/fonts/inter-latin.woff2",
     "assets/fonts/barlow-latin-400-normal.woff2",
     "assets/fonts/barlow-latin-500-normal.woff2",
@@ -38,7 +40,7 @@
     "assets/audio/death.wav",
     "sw.js"
   ],
-  "rawBytes": 1358767,
-  "gzipBytes": 1148988,
-  "brotliBytes": 1132939
+  "rawBytes": 1445705,
+  "gzipBytes": 1206617,
+  "brotliBytes": 1188337
 }

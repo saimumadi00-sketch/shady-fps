@@ -16,11 +16,11 @@ const steel = [0.4, 0.45, 0.46],
   soil = [0.62, 0.32, 0.22],
   leaf = [0.2, 0.5, 0.26],
   water = [0.2, 0.42, 0.46];
-const shade = (color, k) => color.map((v) => Math.min(1, v * k));
+export const shade = (color, k) => color.map((v) => Math.min(1, v * k));
 
 // Decorate the wall that stands `reach` from a prop's centre and faces yaw `angle`. On it, x runs
 // along the wall and `out` is how far the front of a piece sticks out of the wall.
-const wall = (put, angle, reach) => {
+export const wall = (put, angle, reach) => {
   const s = Math.round(Math.sin(angle)),
     c = Math.round(Math.cos(angle));
   return (x, y, out, w, h, d, color, look = {}) => {
@@ -33,20 +33,20 @@ const wall = (put, angle, reach) => {
   };
 };
 // A disc on a wall, flat side out.
-const disc = (on, x, y, out, size, thick, color) =>
+export const disc = (on, x, y, out, size, thick, color) =>
   on(x, y, out, size, thick, size, color, {
     shape: "cylinder",
     pitch: FLAT,
     depth: thick,
   });
 // A round-headed panel standing on `y`; the disc's lower half is lost in the rectangle.
-const arch = (on, x, y, out, w, h, color) => {
+export const arch = (on, x, y, out, w, h, color) => {
   on(x, y + (h - w / 2) / 2, out, w, h - w / 2, 0.1, color);
   disc(on, x, y + h - w / 2, out, w, 0.1, color);
 };
 // Open window. Shutters and louvres are single strips passing behind the frame; upper floors,
 // seen from further off, get fewer.
-const openWindow = (on, x, y, h, round, paint) => {
+export const openWindow = (on, x, y, h, round, paint) => {
   const leafH = round ? h - 0.5 : h - 0.12;
   on(x, y + leafH / 2, 0.06, 1.72, leafH, 0.1, paint);
   for (const t of y < 4 ? [0.32, 0.68] : [0.5])

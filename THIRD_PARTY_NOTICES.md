@@ -78,3 +78,10 @@ first-party assets "100% free to use for personal and commercial projects", incl
 distribution within games, with no attribution required. Converted by scripts/import-a2b.mjs
 into src/a2b-models.js (geometry plus colours baked from the texture atlases). The game now draws its
 own code-built models instead; the converted file stays in the source tree but is not in the build.
+
+# Team logos
+
+- `assets/teams/bnp.png`: Bangladesh Nationalist Party logo, https://commons.wikimedia.org/wiki/File:BNP_logo.png by SayyidVerses, marked CC0. Resized to 256 px.
+- `assets/teams/bal.svg`: Bangladesh Awami League badge, https://commons.wikimedia.org/wiki/File:বাংলাদেশ_আওয়ামী_লীগের_ব্যাজ.svg, marked public domain. Unchanged.
+
+The licences cover copyright only. The logos identify the parties; neither party made, sponsors or endorses this game.

@@ -4,7 +4,7 @@
 // and panels on the chest and back.
 import { TEAM_COLORS } from "./world.js";
 import { characterStyle } from "./model-style.js";
-import { legPose } from "./character-gait.js";
+import { CROUCH_SIT, legPose, steadyGait } from "./character-gait.js";
 import {
   elbowAt,
   holdPose,
@@ -22,7 +22,6 @@ const SKINS = [
 ];
 const INK = [0.07, 0.075, 0.08],
   LENS = [0.2, 0.3, 0.36],
-  EYE = [0.9, 0.88, 0.82],
   BRASS = [0.72, 0.52, 0.2],
   QUARTER = Math.PI / 2,
   SIDES = [-1, 1];
@@ -37,8 +36,16 @@ const mixAt = (p, q, t) => [
   p[2] + (q[2] - p[2]) * t,
 ];
 // `blockGun` builds the carried rifle from a few boxes (in matches); without it a single
-// signature box is emitted, which the lobby replaces with its detailed weapon mesh.
-export function drawCharacter(add, a, time, shadows, blockGun = false) {
+// signature box is emitted, which the lobby replaces with its detailed weapon mesh. `gait` comes
+// from a GaitTracker; without one a moving soldier steps on the spot.
+export function drawCharacter(
+  add,
+  a,
+  time,
+  shadows,
+  blockGun = false,
+  gait = steadyGait(a, time),
+) {
   const team = TEAM_COLORS[a.team],
     skin = SKINS[a.id % SKINS.length],
     style = characterStyle(a.classId, a.id),
@@ -64,15 +71,18 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
     breath = Math.sin(time * 1.7 + a.id * 1.3) * (calm ? 0.004 : 0.002),
     sway = calm && !a.crouched ? Math.sin(time * 0.6 + a.id * 2.1) * 0.008 : 0,
     stride =
-      a.moving && !a.sliding && !a.airborne
-        ? Math.cos(time * (a.sprinting ? 12 : 9) + a.id * 0.7) *
-          (a.sprinting ? 0.03 : 0.016)
-        : 0;
+      Math.cos(gait.cycle * Math.PI * 2) *
+      gait.amount *
+      (0.014 + 0.03 * gait.run);
   // The upper body hinges at the hips: upright when standing, a little forward on the move,
   // well forward in a crouch, which is what brings the head down to crouch height.
-  const legs = SIDES.map((side) => legPose(a, time, side, stance)),
-    { y: hipY, z: hipZ } = legs[0].hip,
-    lean = a.crouched ? 0.4 : a.sprinting ? 0.14 : a.moving ? 0.05 : 0,
+  const legs = SIDES.map((side) => legPose(a, gait, side, { stance, spread })),
+    hipY = legs[0].hip[1],
+    hipZ = a.crouched ? CROUCH_SIT : 0,
+    // Into the run, and slightly back when backing away.
+    lean = a.crouched
+      ? 0.4
+      : gait.amount * (0.03 + 0.08 * gait.run) * Math.cos(gait.heading),
     cl = Math.cos(lean),
     sl = Math.sin(lean);
   // A point in upper-body space (x right, u up from the hips, z back) placed in the body.
@@ -120,12 +130,12 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
   if (shadows)
     add(
       a.x,
-      0.015,
+      0.0185,
       a.z,
-      0.58,
-      0.015,
-      0.46,
-      [0.33, 0.38, 0.35],
+      0.52,
+      0.008,
+      0.42,
+      [0.25, 0.25, 0.25],
       0,
       0,
       "cylinder",
@@ -137,7 +147,7 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
   const carried = blockGun ? gunBlocks(a.weapon) : null,
     holds = a.holdPoints || carried?.holds || PLAIN_HOLDS,
     pistol = holdsPistol(holds),
-    hold = holdPose(a, time, pistol),
+    hold = holdPose(a, gait.cycle, pistol),
     aiming = a.aim && !a.sprinting && !(a.reload > 0) && !a.lowReady;
 
   // ---- Head: one rigid group about its own middle, so looking about never moves it off the
@@ -188,38 +198,24 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
     shade = dark(skin, 0.8);
   // Neck from the collar into the skull.
   limb(at(0, 0.7, 0.012), at(0, 0.55, 0.02), 0.118, 0.124, face, "cylinder");
-  hd(0, 0.757, 0.004, 0.17, 0.156, 0.19, heavy ? face : skin, "bevel");
-  // Jaw and chin, narrowing downward and set a little forward.
-  hd(0, 0.69, -0.02, 0.156, 0.1, 0.168, heavy ? face : skin, "taper", Math.PI);
+  hd(0, 0.752, -0.002, 0.172, 0.232, 0.206, heavy ? face : skin, "head");
   if (style.eyewear) {
     hd(0, 0.77, -0.084, 0.184, 0.066, 0.05, INK, "bevel");
     hd(0, 0.772, -0.106, 0.146, 0.04, 0.012, LENS);
     hd(0, 0.73, -0.102, 0.034, 0.045, 0.036, face, "taper", 0.25);
     if (!heavy) hd(0, 0.688, -0.103, 0.058, 0.009, 0.014, dark(skin, 0.6));
   } else {
-    // A brow over shaded sockets, eyes, and a wedge of a nose.
-    hd(0, 0.796, -0.09, 0.136, 0.016, 0.024, style.hair);
-    hd(0, 0.77, -0.086, 0.13, 0.034, 0.012, shade);
+    // Brows, plain dark eyes and a wedge of a nose.
     for (const side of SIDES) {
-      hd(side * 0.036, 0.77, -0.092, 0.034, 0.018, 0.01, EYE);
-      hd(side * 0.034, 0.77, -0.097, 0.015, 0.018, 0.008, INK);
+      hd(side * 0.034, 0.789, -0.094, 0.036, 0.011, 0.018, style.hair);
+      hd(side * 0.034, 0.77, -0.093, 0.022, 0.014, 0.014, INK);
     }
-    hd(0, 0.746, -0.102, 0.034, 0.066, 0.036, skin, "taper", 0.28);
-    if (boonie) hd(0, 0.758, 0.014, 0.196, 0.05, 0.034, skin);
+    hd(0, 0.75, -0.104, 0.028, 0.052, 0.03, shade, "taper", 0.28);
+    if (boonie) hd(0, 0.758, 0.014, 0.19, 0.05, 0.034, skin, "bevel");
     else {
-      hd(0, 0.69, -0.103, 0.056, 0.01, 0.012, dark(skin, 0.58));
-      // Stubble along the jaw.
-      hd(
-        0,
-        0.668,
-        -0.024,
-        0.128,
-        0.052,
-        0.17,
-        dark(skin, 0.7),
-        "taper",
-        Math.PI,
-      );
+      // A moustache and a short beard on the chin.
+      hd(0, 0.712, -0.104, 0.062, 0.012, 0.016, style.hair);
+      hd(0, 0.662, -0.082, 0.07, 0.052, 0.05, style.hair, "bevel");
     }
   }
   // ---- Headgear, with the team band around it
@@ -264,27 +260,17 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
     hd(0, 0.855, 0.008, 0.204, 0.036, 0.224, team, "cylinder");
     hd(0, 0.76, 0.086, 0.158, 0.11, 0.044, style.hair, "bevel");
     // The scarf: pulled up over the chin and rolled at the neck.
-    hd(0, 0.688, -0.008, 0.18, 0.075, 0.2, style.scarf, "bevel");
-    up(0, 0.605, -0.004, 0.25, 0.11, 0.25, style.scarf, "sphere");
+    hd(0, 0.688, -0.008, 0.194, 0.085, 0.224, style.scarf, "cylinder");
+    up(0, 0.615, -0.004, 0.25, 0.15, 0.25, style.scarf, "sphere");
   }
 
   // ---- Torso: a shirt widening to the shoulders under a plate carrier or chest rig
   const swell = breath * 1.5;
-  up(0, 0.35, 0, 0.385 * chest, 0.42, 0.24, style.uniform, "taper", Math.PI);
-  up(
-    0,
-    0.58 + breath,
-    0.005,
-    0.36 * chest,
-    0.085,
-    0.185,
-    style.uniform,
-    "taper",
-  );
-  // Seat and belt.
-  up(0, 0.037, 0.002, 0.365 * chest, 0.165, 0.228, pants, "bevel");
-  up(0, 0.125, 0, 0.33 * chest, 0.05, 0.228, INK, "bevel");
-  up(0, 0.125, -0.114, 0.055, 0.04, 0.014, style.gloves);
+  up(0, 0.36 + breath, 0, 0.42 * chest, 0.54, 0.25, style.uniform, "torso");
+  // Seat, rounding over the tops of the thighs.
+  up(0, -0.015, 0.002, 0.405 * chest, 0.35, 0.27, pants, "sphere");
+  up(0, 0.125, 0, 0.345 * chest, 0.046, 0.232, INK, "cylinder");
+  up(0, 0.125, -0.116, 0.055, 0.04, 0.014, style.gloves);
   // Front and back plates, joined by the cummerbund and shoulder straps.
   const plate = 0.31 * chest;
   up(
@@ -299,7 +285,7 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
   );
   up(0, 0.365, 0.1, plate, 0.34, 0.075, style.carrier, "bevel");
   if (!boonie)
-    up(0, 0.255, 0, 0.36 * chest, heavy ? 0.22 : 0.15, 0.22, trim, "bevel");
+    up(0, 0.255, 0, 0.38 * chest, heavy ? 0.22 : 0.15, 0.235, trim, "cylinder");
   for (const side of SIDES)
     up(
       side * 0.112,
@@ -382,59 +368,56 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
   up(0, 0.43, rear, 0.2, 0.11, 0.018, team);
 
   // ---- Legs: trousers bloused into boots, cargo pocket or holster, and knee pads
+  // The hips may be turned from the chest: `aft` and `right` are the legs' own axes.
+  const hipTwist = -gait.turn,
+    aft = [Math.sin(hipTwist), Math.cos(hipTwist)],
+    right = [Math.cos(hipTwist), -Math.sin(hipTwist)];
   SIDES.forEach((side, i) => {
-    const pose = legs[i],
-      { ankle, foot } = pose,
-      x = side * spread,
-      hip = [side * 0.088 + sway, pose.hip.y, pose.hip.z],
-      knee = [x + sway * 0.5, pose.knee.y, pose.knee.z],
-      heel = [x, ankle.y, ankle.z];
-    limb(knee, hip, 0.166 * girth, 0.186 * girth, pants, "taper", 0.03);
-    part(...knee, 0.135 * girth, 0.135, 0.145 * girth, pants, 0, 0, "sphere");
+    const { foot } = legs[i],
+      hip = [legs[i].hip[0] + sway, legs[i].hip[1], legs[i].hip[2]],
+      knee = [legs[i].knee[0] + sway * 0.5, legs[i].knee[1], legs[i].knee[2]],
+      heel = legs[i].ankle,
+      // How far one joint is behind another, along the leg's own swing.
+      behind = (p, q) => (p[0] - q[0]) * aft[0] + (p[2] - q[2]) * aft[1];
+    limb(knee, hip, 0.184 * girth, 0.204 * girth, pants, "limb", 0.12);
     // The calf swells below the knee, then the cuff blouses over the boot.
-    limb(
-      mixAt(heel, knee, 0.12),
-      knee,
-      0.142 * girth,
-      0.156 * girth,
-      pants,
-      "taper",
-      0.02,
-    );
+    limb(heel, knee, 0.15 * girth, 0.166 * girth, pants, "limb", 0.13);
     limb(
       mixAt(heel, knee, 0.34),
       mixAt(heel, knee, 0.1),
-      0.128 * girth,
-      0.136 * girth,
+      0.134 * girth,
+      0.142 * girth,
       seam,
-      "bevel",
+      "cylinder",
     );
-    const shin = Math.atan2(knee[2] - heel[2], knee[1] - heel[1]),
-      thigh = Math.atan2(hip[2] - knee[2], hip[1] - knee[1]),
-      bent = (shin + thigh) / 2;
+    const shin = Math.atan2(behind(knee, heel), knee[1] - heel[1]),
+      thigh = Math.atan2(behind(hip, knee), hip[1] - knee[1]),
+      bent = (shin + thigh) / 2,
+      cap = Math.cos(bent) * 0.068 * girth,
+      pocket = side * 0.086 * girth;
     if (!boonie)
       part(
-        knee[0],
+        knee[0] - aft[0] * cap,
         knee[1] + Math.sin(bent) * 0.066 * girth,
-        knee[2] - Math.cos(bent) * 0.068 * girth,
+        knee[2] - aft[1] * cap,
         0.118 * girth,
         0.13,
         0.06,
         trim,
-        0,
+        hipTwist,
         bent,
         "bevel",
       );
     // The sidearm rides on the right thigh, a cargo pocket on the left.
     part(
-      side * (0.044 + spread / 2 + 0.086 * girth) + sway * 0.7,
+      (hip[0] + knee[0]) / 2 + right[0] * pocket,
       (hip[1] + knee[1]) / 2,
-      (hip[2] + knee[2]) / 2,
+      (hip[2] + knee[2]) / 2 + right[1] * pocket,
       0.046,
       0.16,
       0.12,
       side > 0 ? INK : seam,
-      0,
+      hipTwist,
       thigh,
       "bevel",
     );
@@ -443,14 +426,14 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
       sf = Math.sin(foot),
       boot = (y, z, w, h, d, tint, shape, tilt = 0) =>
         part(
-          x,
+          heel[0] + aft[0] * (y * sf + z * cf),
           heel[1] + y * cf - z * sf,
-          heel[2] + y * sf + z * cf,
+          heel[2] + aft[1] * (y * sf + z * cf),
           w,
           h,
           d,
           tint,
-          0,
+          hipTwist,
           foot + tilt,
           shape,
         );
@@ -528,7 +511,8 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
   hand(grip, -0.028, 0.034, 0.008, 0.022, 0.026, 0.066, glove);
   // Trigger finger along the frame.
   hand(grip, 0.026, 0.036, -0.045, 0.018, 0.02, 0.066, knuckle);
-  const reach = UPPER_ARM + FOREARM - 0.005,
+  // The support arm keeps a bend: a locked elbow looks like a mannequin's.
+  const reach = (UPPER_ARM + FOREARM) * 0.9,
     wristBack = pistol ? [-0.035, -0.035, 0.07] : [-0.03, -0.045, 0.06];
   let support = onGun(...holds.support);
   if (!pistol) {
@@ -573,35 +557,16 @@ export function drawCharacter(add, a, time, shadows, blockGun = false) {
       );
     // A rounded shoulder and sleeve in the team colour, the quickest read of friend or foe.
     const bulk = Math.max(1, girth);
-    part(
-      ...shoulder,
-      0.15 * bulk,
-      0.152,
-      0.168 * bulk,
-      team,
-      0,
-      -lean,
-      "sphere",
-    );
     limb(
+      mixAt(shoulder, elbow, 0.86),
       shoulder,
-      mixAt(shoulder, elbow, 0.9),
-      0.124 * bulk,
-      0.132 * bulk,
+      0.152 * bulk,
+      0.16 * bulk,
       team,
-      "cylinder",
+      "limb",
+      0.13,
     );
-    part(
-      ...elbow,
-      0.1 * girth,
-      0.1,
-      0.104 * girth,
-      style.uniform,
-      0,
-      0,
-      "sphere",
-    );
-    limb(wrist, elbow, 0.108 * girth, 0.112 * girth, style.uniform, "taper");
+    limb(wrist, elbow, 0.13 * girth, 0.134 * girth, style.uniform, "limb", 0.1);
     limb(
       mixAt(elbow, wrist, 1.08),
       mixAt(elbow, wrist, 0.78),

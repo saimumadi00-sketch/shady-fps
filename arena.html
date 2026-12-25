@@ -128,18 +128,18 @@
         <div class="topline">
           <div class="scoreboard" aria-label="Score">
             <div class="hud-side cyan-side">
-              <svg class="ico" aria-hidden="true"><use href="#i-cyan" /></svg
-              ><span>Cyan<em>Your team</em></span
-              ><b class="num" id="scoreA" aria-label="Cyan score">0</b>
+              <img class="team-logo" src="assets/teams/bnp.png" alt="" /><span
+                >BNP<em>Your team</em></span
+              ><b class="num" id="scoreA" aria-label="BNP score">0</b>
             </div>
             <div class="clock">
               <strong id="timer" class="num">07:00</strong
               ><span id="scoreTarget">First to 30</span>
             </div>
             <div class="hud-side ember-side">
-              <b class="num" id="scoreB" aria-label="Ember score">0</b
-              ><span>Ember<em>Your team</em></span
-              ><svg class="ico" aria-hidden="true"><use href="#i-ember" /></svg>
+              <b class="num" id="scoreB" aria-label="BAL score">0</b
+              ><span>BAL<em>Your team</em></span
+              ><img class="team-logo" src="assets/teams/bal.svg" alt="" />
             </div>
             <div class="limit cyan-side"><i id="limitA"></i></div>
             <div class="limit ember-side"><i id="limitB"></i></div>
@@ -159,6 +159,28 @@
         <div id="reddot" aria-hidden="true"></div>
         <div id="hitmarker" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
+        </div>
+        <!-- Opening seconds of a match: where it is and who is playing. -->
+        <div id="intro" hidden>
+          <div class="intro-team cyan-side">
+            <img src="assets/teams/bnp.png" alt="" />
+            <b>BNP</b><em>Your team</em>
+          </div>
+          <div class="intro-place">
+            <strong id="introMap">Yard 07</strong>
+            <span id="introLocation"></span>
+            <span id="introRules"></span>
+          </div>
+          <div class="intro-team ember-side">
+            <img src="assets/teams/bal.svg" alt="" />
+            <b>BAL</b><em>Your team</em>
+          </div>
+        </div>
+        <div id="outside" hidden>
+          <p role="alert">Get back in the fight</p>
+          <strong id="outsideTime" class="num" aria-hidden="true">5</strong>
+          <span>You left the battlefield</span>
+          <div class="outside-track"><i id="outsideBar"></i></div>
         </div>
         <div id="notice" aria-live="polite"></div>
         <div class="bottomline">
@@ -369,8 +391,8 @@
                   <div class="fields">
                     <label
                       >Your team<select id="roomTeam">
-                        <option value="0">Cyan</option>
-                        <option value="1">Ember</option>
+                        <option value="0">BNP</option>
+                        <option value="1">BAL</option>
                       </select></label
                     >
                     <label
@@ -589,7 +611,7 @@
       <!-- End-of-match results are populated once when the simulation reaches an end condition. -->
       <section id="end" class="overlay" hidden>
         <div class="dialog">
-          <h2 id="winner">Cyan wins</h2>
+          <h2 id="winner">BNP wins</h2>
           <div id="finalScore" class="num">30 : 24</div>
           <p id="personalStats"></p>
           <div id="roster"></div>

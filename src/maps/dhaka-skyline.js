@@ -27,7 +27,8 @@ const { PI, sin, cos } = Math,
   EAST = PI / 2,
   WEST = -PI / 2;
 
-export function skyline(a) {
+// Shapes for scenery, shared by the Dhaka maps: nothing they add is solid.
+export function forms(a) {
   // One shape by its centre; `look` may set shape, angle and pitch.
   const put = (x, y, z, w, h, d, color, look) =>
     Object.assign(a.box(x, y, z, w, h, d, color, false), look);
@@ -104,9 +105,62 @@ export function skyline(a) {
       on(x, y, z + (i / n - 0.5) * (length - 0.4), 0.3, 0.76, 0.3, white);
   };
 
-  palace();
-  mosque();
-  for (const s of [-1, 1]) blocks(s);
+  const tree = (x, z, h, r, k = 1) => {
+    const color = tone(leaf, k);
+    on(x, 0, z, 0.7, h, 0.7, timber, "taper");
+    on(x, h - r * 0.7, z, r * 2, r * 1.5, r * 2, color, "rock", x);
+    on(
+      x + r * 0.2,
+      h - r * 0.9,
+      z + r * 0.85,
+      r * 1.4,
+      r * 1.1,
+      r * 1.4,
+      tone(color, 0.85),
+      "rock",
+      z,
+    );
+    on(
+      x - r * 0.1,
+      h - r * 0.6,
+      z - r * 0.8,
+      r * 1.3,
+      r * 1.2,
+      r * 1.3,
+      tone(color, 1.18),
+      "rock",
+      x + z,
+    );
+  };
+  const palm = (x, z, h) => {
+    on(x, 0, z, 0.6, h, 0.6, tone(timber, 1.4), "taper");
+    on(x, h - 0.35, z, 0.8, 0.7, 0.8, timber, "sphere");
+    // Each frond is a flattened cone laid outward; every other one droops lower.
+    for (let i = 0; i < 7; i++) {
+      const yaw = (i / 7) * PI * 2 + x,
+        pitch = i % 2 ? 1.2 : 1.8,
+        reach = 1.5;
+      put(
+        x + sin(yaw) * sin(pitch) * reach,
+        h + cos(pitch) * reach,
+        z + cos(yaw) * sin(pitch) * reach,
+        0.85,
+        reach * 2,
+        0.12,
+        tone(palmLeaf, i % 2 ? 1.25 : 0.9),
+        { shape: "cone", angle: yaw, pitch },
+      );
+    }
+  };
+  return { put, on, arch, cupola, crescent, balustrade, tree, palm };
+}
+
+// `sides` lists which of the north (-1) and south (1) edges get apartment blocks.
+export function skyline(a, { west = true, east = true, sides = [-1, 1] } = {}) {
+  const { put, on, arch, cupola, crescent, balustrade, tree, palm } = forms(a);
+  if (west) palace();
+  if (east) mosque();
+  for (const s of sides) blocks(s);
   horizon();
   gardens();
   sky();
@@ -332,53 +386,6 @@ export function skyline(a) {
   }
 
   function gardens() {
-    const tree = (x, z, h, r, k = 1) => {
-      const color = tone(leaf, k);
-      on(x, 0, z, 0.7, h, 0.7, timber, "taper");
-      on(x, h - r * 0.7, z, r * 2, r * 1.5, r * 2, color, "rock", x);
-      on(
-        x + r * 0.2,
-        h - r * 0.9,
-        z + r * 0.85,
-        r * 1.4,
-        r * 1.1,
-        r * 1.4,
-        tone(color, 0.85),
-        "rock",
-        z,
-      );
-      on(
-        x - r * 0.1,
-        h - r * 0.6,
-        z - r * 0.8,
-        r * 1.3,
-        r * 1.2,
-        r * 1.3,
-        tone(color, 1.18),
-        "rock",
-        x + z,
-      );
-    };
-    const palm = (x, z, h) => {
-      on(x, 0, z, 0.6, h, 0.6, tone(timber, 1.4), "taper");
-      on(x, h - 0.35, z, 0.8, 0.7, 0.8, timber, "sphere");
-      // Each frond is a flattened cone laid outward; every other one droops lower.
-      for (let i = 0; i < 7; i++) {
-        const yaw = (i / 7) * PI * 2 + x,
-          pitch = i % 2 ? 1.2 : 1.8,
-          reach = 1.5;
-        put(
-          x + sin(yaw) * sin(pitch) * reach,
-          h + cos(pitch) * reach,
-          z + cos(yaw) * sin(pitch) * reach,
-          0.85,
-          reach * 2,
-          0.12,
-          tone(palmLeaf, i % 2 ? 1.25 : 0.9),
-          { shape: "cone", angle: yaw, pitch },
-        );
-      }
-    };
     for (const s of [-1, 1]) {
       palm(-33.5, s * 8.2, 10.4);
       palm(-32.6, s * 15.4, 9);

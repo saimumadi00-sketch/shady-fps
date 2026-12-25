@@ -2,7 +2,7 @@
 // Shared by the squad lobby and the game's setup screen so both always draw the same layout.
 // Colours come from CSS custom properties (--accent for Cyan, --enemy for Ember) on the page.
 import { FREEDM_MAP } from "./maps/freedm-dm01.js";
-import { CONQUEST_LAYOUT } from "./world.js";
+import { CONQUEST_LAYOUT, TEAM_NAMES } from "./world.js";
 // Draw the real FreeDM Outpost layout: open floor, both teams' spawn columns and sectors A-C.
 export function outpostMap(id = "") {
   const { rows } = FREEDM_MAP,
@@ -40,8 +40,8 @@ export function outpostMap(id = "") {
   const teams = CONQUEST_LAYOUT.bases
     .map(
       ([x, spawnRows], team) =>
-        `<text x="${x + 0.5}" y="${Math.min(...spawnRows) - 2.2}" text-anchor="middle" font-size="2.6" font-weight="600" fill="var(--${team ? "enemy" : "accent"})">${team ? "Ember" : "Cyan"}</text>`,
+        `<text x="${x + 0.5}" y="${Math.min(...spawnRows) - 2.2}" text-anchor="middle" font-size="2.6" font-weight="600" fill="var(--${team ? "enemy" : "accent"})">${TEAM_NAMES[team]}</text>`,
     )
     .join("");
-  return `<svg${id ? ` id="${id}"` : ""} viewBox="-1 -1 ${w + 2} ${h + 2}" role="img" aria-label="FreeDM Outpost map: Cyan spawns on the west edge, Ember spawns on the east edge, sectors A, B and C between them"><g fill="#2a2a2a">${floor}</g>${bases}${teams}${sectors}</svg>`;
+  return `<svg${id ? ` id="${id}"` : ""} viewBox="-1 -1 ${w + 2} ${h + 2}" role="img" aria-label="FreeDM Outpost map: ${TEAM_NAMES[0]} spawns on the west edge, ${TEAM_NAMES[1]} spawns on the east edge, sectors A, B and C between them"><g fill="#2a2a2a">${floor}</g>${bases}${teams}${sectors}</svg>`;
 }

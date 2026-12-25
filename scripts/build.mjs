@@ -38,6 +38,7 @@ await mkdir("dist/assets", { recursive: true });
 await cp("assets/yard-map.svg", "dist/assets/yard-map.svg");
 // The interface typeface ships with the build so the offline cache has it (Inter, SIL OFL 1.1).
 await cp("assets/fonts", "dist/assets/fonts", { recursive: true });
+await cp("assets/teams", "dist/assets/teams", { recursive: true });
 await mkdir("dist/assets/maps", { recursive: true });
 await cp("assets/maps/freedm", "dist/assets/maps/freedm", { recursive: true });
 // Recorded gun, reload and impact sounds (see THIRD_PARTY_NOTICES.md).
@@ -50,6 +51,8 @@ const files = [
   "style.css",
   "hud.css",
   "assets/yard-map.svg",
+  "assets/teams/bnp.png",
+  "assets/teams/bal.svg",
   "assets/fonts/inter-latin.woff2",
   "assets/fonts/barlow-latin-400-normal.woff2",
   "assets/fonts/barlow-latin-500-normal.woff2",

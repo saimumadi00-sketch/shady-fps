@@ -1,4 +1,4 @@
-// Shared helpers for the point-symmetric box maps in tdm-maps.js and dhaka.js.
+// Shared helpers for the point-symmetric box maps in this folder.
 // TEAM_COLORS is only read when a map is built, because world.js imports the maps.
 import { TEAM_COLORS } from "../world.js";
 

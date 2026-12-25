@@ -155,6 +155,7 @@ export class OfflineSimulation {
           : null;
       if (controller) controller.update(dt, sensitivity);
       else this.bots.update(a, dt);
+      this.damage.leaveMap(a, dt);
     }
     if (this.mode === "conquest")
       this.match.updateObjectives(dt, this.actors, this.arena);

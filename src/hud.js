@@ -1,6 +1,8 @@
 // DOM presentation of simulation state; this module never changes combat outcomes.
 import { kitOf, loadout } from "./loadouts.js";
+import { RETURN_LIMIT } from "./match.js";
 import { Minimap } from "./minimap.js";
+import { TEAM_NAMES } from "./world.js";
 import { weaponMesh } from "./weapon-models.js";
 import { weaponBase, WEAPONS, spreadFor } from "./weapons.js";
 // How long each hit marker stays up, in milliseconds.
@@ -9,6 +11,9 @@ const HIT_MARKER_MS = Object.freeze({ body: 200, head: 260, kill: 520 });
 const COMPASS_PX = 4;
 const LOW_HEALTH = 35;
 const OWNERS = ["cyan", "ember"];
+// Length of the match intro, and of the fade that ends it, in seconds of match time.
+const INTRO = 4,
+  INTRO_FADE = 0.4;
 // Write to the page only when a value differs from the last one written.
 function text(node, value) {
   value = String(value);
@@ -126,6 +131,11 @@ export class HUDController {
       "hint",
       "deathBy",
       "deathNote",
+      "intro",
+      "introRules",
+      "outside",
+      "outsideTime",
+      "outsideBar",
     ])
       this.nodes[id] = document.getElementById(id);
     this.minimap = new Minimap(document.getElementById("minimap"));
@@ -319,12 +329,10 @@ export class HUDController {
           s.contested
             ? "Contested"
             : s.capturing !== null
-              ? `${s.capturing === 0 ? "Cyan" : "Ember"} ${s.owner === null ? "takes" : "clears"} ${Math.floor(s.progress * 100)}%`
+              ? `${TEAM_NAMES[s.capturing]} ${s.owner === null ? "takes" : "clears"} ${Math.floor(s.progress * 100)}%`
               : s.owner === null
                 ? "Neutral"
-                : s.owner === 0
-                  ? "Cyan holds"
-                  : "Ember holds",
+                : `${TEAM_NAMES[s.owner]} holds`,
         );
         if (progress.value !== s.progress) progress.value = s.progress;
       });
@@ -366,7 +374,21 @@ export class HUDController {
     if (n.scope) n.scope.hidden = !renderer?.scoped;
     data(n.hud, "scoped", !!renderer?.scoped);
     // Red corners on every hit; they stay, fainter, while health is low.
-    n.damage.style.opacity = Math.max(game.hurt * 2, low ? 0.35 : 0);
+    // They also close in as the time allowed outside the map runs out.
+    const out = a.alive && m.state === "playing" ? a.outside || 0 : 0;
+    n.damage.style.opacity = Math.max(
+      game.hurt * 2,
+      low ? 0.35 : 0,
+      out && 0.3 + (0.7 * out) / RETURN_LIMIT,
+    );
+    n.outside.hidden = !out;
+    if (out) {
+      const left = Math.max(1, Math.ceil(RETURN_LIMIT - out));
+      text(n.outsideTime, left);
+      // Alternating values restart the beat animation on every new second.
+      data(n.outside, "beat", left % 2);
+      fill(n.outsideBar, 1 - out / RETURN_LIMIT);
+    }
     // Name the controls of the device in use: keys on desktop, button labels on touch.
     const touch = document.body.classList.contains("touch-mode");
     const notice = game.noticeTime > 0 ? game.notice : "";
@@ -396,6 +418,14 @@ export class HUDController {
     // The control reminder leaves after the opening seconds, unless the mouse needs explaining.
     n.hint.hidden =
       n.hint.dataset.keep !== "true" && m.rules.duration - m.remaining > 20;
+    const played = m.rules.duration - m.remaining;
+    n.intro.hidden = m.state !== "playing" || played >= INTRO;
+    data(n.intro, "leaving", played > INTRO - INTRO_FADE);
+    if (!n.intro.hidden)
+      text(
+        n.introRules,
+        `${m.mode === "conquest" ? "Conquest" : "Team Deathmatch"} · ${document.getElementById("scoreTarget").textContent}`,
+      );
     this.death(game, a, m);
     this.minimap.draw(game, {
       fov: renderer?.customization?.fov,
@@ -482,9 +512,11 @@ export class HUDController {
         .find((e) => e.victim === a.name && e.team !== a.team);
       text(
         n.deathBy,
-        last
-          ? `${last.killer} ${last.headshot ? "got you with a headshot" : "eliminated you"}`
-          : "You were eliminated",
+        a.outside >= RETURN_LIMIT
+          ? "You left the fight"
+          : last
+            ? `${last.killer} ${last.headshot ? "got you with a headshot" : "eliminated you"}`
+            : "You were eliminated",
       );
       text(
         n.deathNote,
@@ -563,7 +595,7 @@ export class HUDController {
   end(game) {
     const m = game.match;
     document.getElementById("winner").textContent =
-      m.winner === null ? "Draw" : m.winner === 0 ? "Cyan wins" : "Ember wins";
+      m.winner === null ? "Draw" : `${TEAM_NAMES[m.winner]} wins`;
     document.getElementById("finalScore").textContent = m.scores.join(" : ");
     document.getElementById("personalStats").textContent =
       `You · ${game.player.kills} eliminations · ${game.player.deaths} deaths`;
@@ -582,7 +614,7 @@ export class HUDController {
       for (const [i, text] of [
         a.name,
         loadout(a.classId).name,
-        a.team === 0 ? "Cyan" : "Ember",
+        TEAM_NAMES[a.team],
         a.kills,
         a.deaths,
       ].entries()) {

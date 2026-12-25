@@ -27,7 +27,7 @@ The root page opens the operator plate: pick an operator from the file tabs on t
 
 ## Modes
 
-**Team Deathmatch — five maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Yard 07* (three lanes around freight stacks), *Rail Cut* (`railcut`, long sightlines across boxcars), *Foundry* (`foundry`, close-quarters rooms and doorways), *Quarry* (`quarry`, rock pillars and jumpable ledges) and *Old Dhaka* (`dhaka`, a bazaar street, narrow galis and courtyard houses inspired by Shankhari Bazar). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
+**Team Deathmatch — seven maps**, picked under *Map* on the setup screen (or `?map=` in the URL): *Yard 07* (three lanes around freight stacks), *Rail Cut* (`railcut`, long sightlines across boxcars), *Foundry* (`foundry`, close-quarters rooms and doorways), *Quarry* (`quarry`, rock pillars and jumpable ledges), *Old Dhaka* (`dhaka`, a bazaar street, narrow galis and courtyard houses inspired by Shankhari Bazar), *Sadarghat* (`sadarghat`, a river launch terminal with an open shed, cargo stacks and an open river edge: jump the parapet and you have 5 seconds to get back in the fight) and *Lalbagh Fort* (`lalbagh`, a Mughal garden around a walk-through tomb). Private rooms use the host's map. 5v5, first to 30 eliminations (15/30/50 configurable), 7-minute timer (3/7/10). Higher score at timeout wins; equal scores draw.
 
 **Conquest — FreeDM Outpost.** An adaptation of the BSD-licensed FreeDM MAP01 layout with three sectors: A / West Depot, B / Central Yard, C / East Relay.
 
@@ -187,6 +187,7 @@ To deploy statically, upload the contents of `dist/`. Serve `sw.js` and `index.h
 | `src/world.js` | Map geometry, collision, line of sight, navigation graph, sector spawn points |
 | `src/maps/tdm-maps.js` | Team Deathmatch map registry: point-symmetric box layouts, spawns, setup-screen overview |
 | `src/maps/dhaka*.js`, `build.js` | Old Dhaka split into layout, buildings, street props and skyline over fixed collision boxes; shared map helpers |
+| `src/maps/sadarghat.js`, `lalbagh.js` | The river terminal and the fort garden, built from Old Dhaka's props, facades and skyline |
 | `src/shapes.js` | Unit low-poly shapes (bevel, cylinder, dome, gable and more) that the renderer instances in place of plain boxes |
 | `src/network.js` | Multiplayer client: input stream, local view angles, recoil prediction |
 | `server/` | HTTP room service and streaming transport |

@@ -8,6 +8,8 @@ import { Arena } from "./world.js";
 // Maps with their own `look` keep it.
 const VIEWS = {
   dhaka: { at: [2.5, 2.2], yaw: 1.42, pitch: 0.07 },
+  sadarghat: { at: [-20, 16.5], yaw: 1.35, pitch: 0.08 },
+  lalbagh: { at: [-23, 3], yaw: 1.45, pitch: 0.08 },
   yard: { at: [-6, 15], yaw: 0.35 },
   railcut: { at: [-26, 12], yaw: 1.1 },
   foundry: { at: [-5.3, 4], yaw: 1.2 },

@@ -1,4 +1,5 @@
 // Exercises saved customization and custom rules, then checks every weapon mesh and mobile startup.
+import { TDM_MAPS } from "../src/maps/tdm-maps.js";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 // Software rendering makes automation portable; these samples are not physical-GPU benchmarks.
@@ -72,7 +73,8 @@ try {
   await page.click("#back");
   await page.waitForSelector("#lobbyScene.ready", { state: "attached" });
   await page.click("#tab-mission");
-  assert.equal(await page.locator(".map-card").count(), 6);
+  // Every Team Deathmatch map plus the Conquest one.
+  assert.equal(await page.locator(".map-card").count(), TDM_MAPS.length + 1);
   await page.click(".map-card:has-text('Quarry')");
   await page.waitForFunction(() => window.__arena?.game.mapId === "quarry");
   assert.equal(

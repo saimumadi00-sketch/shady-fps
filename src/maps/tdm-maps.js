@@ -5,8 +5,11 @@
 // spawn points per team; `bounds` is the playable floor so navigation and the overview fit it.
 // Shared building helpers live in build.js. Set `shape` (see shapes.js), `angle` or `pitch` on
 // a returned box to draw it differently; collision always uses the unrotated bounding box.
+import { TEAM_NAMES } from "../world.js";
 import { DARK, enclose, pair, spawnColumns, wall } from "./build.js";
 import { DHAKA } from "./dhaka.js";
+import { SADARGHAT } from "./sadarghat.js";
+import { LALBAGH } from "./lalbagh.js";
 
 export const TDM_MAPS = Object.freeze([
   {
@@ -317,6 +320,8 @@ export const TDM_MAPS = Object.freeze([
     },
   },
   DHAKA,
+  SADARGHAT,
+  LALBAGH,
 ]);
 
 export const DEFAULT_TDM_MAP = "yard";
@@ -346,7 +351,7 @@ export function tdmOverview(arena, id = "") {
         zs = points.map((p) => p.z),
         top = Math.min(...zs) - 1.5,
         bottom = Math.max(...zs) + 1.5;
-      return `<rect class="${cls}" x="${r(x - 0.8)}" y="${r(top)}" width="1.6" height="${r(bottom - top)}" rx="0.4"/><text class="${cls}" x="${x}" y="${r(top - 1.1)}"${t ? ' text-anchor="end"' : ""}>${t ? "Ember" : "Cyan"}</text>`;
+      return `<rect class="${cls}" x="${r(x - 0.8)}" y="${r(top)}" width="1.6" height="${r(bottom - top)}" rx="0.4"/><text class="${cls}" x="${x}" y="${r(top - 1.1)}"${t ? ' text-anchor="end"' : ""}>${TEAM_NAMES[t]}</text>`;
     })
     .join("");
   // A 5 m map grid, lettered west to east and numbered north to south, like a briefing map.
@@ -363,6 +368,6 @@ export function tdmOverview(arena, id = "") {
     if (z + GRID <= d / 2 + 1e-6)
       labels += `<text x="${r(-w / 2 - 0.7)}" y="${r(z + GRID / 2 + 0.45)}" text-anchor="end">${i + 1}</text>`;
   }
-  const label = `${map.name}: ${map.summary}. Cyan spawns on the west edge, Ember on the east. Grid squares are ${GRID} m.`;
+  const label = `${map.name}: ${map.summary}. ${TEAM_NAMES[0]} spawns on the west edge, ${TEAM_NAMES[1]} on the east. Grid squares are ${GRID} m.`;
   return `<svg${id ? ` id="${id}"` : ""} viewBox="${-w / 2 - 2.6} ${-d / 2 - 3} ${w + 3.6} ${d + 5.4}" role="img" aria-label="${label}"><rect class="floor" x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}"/><g class="grid">${grid}</g><g class="grid-label">${labels}</g><g class="solid">${solids}</g><g class="crate">${crates}</g>${teams}</svg>`;
 }

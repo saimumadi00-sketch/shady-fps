@@ -1,5 +1,6 @@
 // WebGL 2 renderer: instanced arena/actors plus a separate animated first-person triangle mesh.
 import { drawCharacter } from "./characters.js";
+import { GaitTracker } from "./character-gait.js";
 import { cameraMatrix } from "./math.js";
 import { SHAPES, SHAPE_NAMES } from "./shapes.js";
 import { gpuPreference, GpuTimer } from "./frame-timings.js";
@@ -313,12 +314,14 @@ export class Renderer {
     // ADS narrows the world view; reloading temporarily returns to the normal field of view.
     const baseFov = this.customization?.fov || 83;
     const now = performance.now();
-    const elapsed = Math.min((now - (this.viewTime ?? now)) / 1000, 0.05);
+    const sinceLast = (now - (this.viewTime ?? now)) / 1000,
+      elapsed = Math.min(sinceLast, 0.05);
     this.viewTime = now;
     this.gunRecoil ??= new GunRecoil();
     this.punch ??= new CameraPunch();
     this.fx ??= new CombatFx();
     this.motion ??= new ViewmodelMotion();
+    this.gaits ??= new GaitTracker();
     if (this.viewWeapon !== p.weapon || !inGame || !p.alive) {
       this.aimBlend = this.aimProgress = 0;
       this.motion.reset();
@@ -439,13 +442,15 @@ export class Renderer {
         add(s.x, 0.01, s.z + sign * s.radius, diameter, 0.03, 0.08, color);
       }
     }
+    // Everyone keeps stepping, in view or not, so nobody is caught mid-reset on turning round.
+    this.gaits.update(game.renderActors || game.actors, sinceLast);
     for (const a of game.renderActors || game.actors) {
       if (!a.alive || (a === p && inGame)) continue;
       const dx = a.x - cam.x,
         dz = a.z - cam.z; // Cheap conservative horizontal view culling.
       if (inGame && dx * Math.sin(cam.yaw) - dz * Math.cos(cam.yaw) < -3)
         continue;
-      drawCharacter(add, a, time, quality.shadows, true);
+      drawCharacter(add, a, time, quality.shadows, true, this.gaits.get(a.id));
     }
     // Respect the adaptive visual-effect budget.
     this.fx.draw(add, quality.effects * 5);

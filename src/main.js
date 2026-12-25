@@ -14,6 +14,7 @@ import { TDM_MAPS, tdmMap, tdmOverview } from "./maps/tdm-maps.js";
 import { OfflineSimulation } from "./game.js";
 import { Renderer } from "./renderer.js";
 import { HUDController } from "./hud.js";
+import { TEAM_NAMES } from "./world.js";
 import { Customization } from "./customization.js";
 import { settingsPanelHTML, mountKeybinds } from "./settings-panel.js";
 import { actionKeys, keyLabel } from "./bindings.js";
@@ -161,17 +162,23 @@ try {
     $("mapName").textContent = $("briefMapName").textContent = map.name;
     $("briefDescription").textContent = map.description;
     $("tagline").textContent = map.tagline;
+    $("introMap").textContent = map.name;
+    $("introLocation").textContent = map.location || map.tagline;
     $("mapOverview").outerHTML = tdmOverview(game.arena, "mapOverview");
     $("mapCredit").textContent =
       `${map.name} · drawn to scale · grid squares 5 m`;
   }
   if (game.mode === "conquest") {
     document.title = "Crosscurrent · Conquest setup";
-    $("mapName").textContent = $("briefMapName").textContent = game.arena.name;
+    $("mapName").textContent =
+      $("briefMapName").textContent =
+      $("introMap").textContent =
+        game.arena.name;
     $("modeLabel").textContent = $("briefMode").textContent = "Conquest";
     $("briefDescription").textContent =
       "Capture A, B and C. Holding more sectors drains the enemy's tickets, and every death costs a ticket. The team with tickets left wins.";
-    $("tagline").textContent = "Three sectors, two teams, one outpost";
+    $("tagline").textContent = $("introLocation").textContent =
+      "Three sectors, two teams, one outpost";
     $("ruleTargetLabel").textContent = "Tickets per team";
     // Conquest's score is the fixed 150 tickets shown in the rules strip; Time limit takes the row.
     $("target").disabled = true;
@@ -437,7 +444,7 @@ try {
         $("roomRoster").textContent = packet.players
           .map(
             (p) =>
-              `${p.name} / ${p.team ? "Ember" : "Cyan"}${p.host ? " (host)" : ""}`,
+              `${p.name} / ${TEAM_NAMES[p.team]}${p.host ? " (host)" : ""}`,
           )
           .join(" · ");
         $("createRoom").disabled =
@@ -625,7 +632,7 @@ try {
       $("end").hidden = false;
       localPaused = false;
       hud.end(game);
-      // Cyan, Ember or neither: the results sheet takes the winner's colour.
+      // Either team or neither: the results sheet takes the winner's colour.
       $("end").dataset.winner = String(game.match.winner);
     }
     if (network && game.match.state === "playing") network.updateView(raw);

@@ -9,6 +9,8 @@ export const TDM_RULES = Object.freeze({
   duration: 420,
   respawn: 3,
 });
+// Seconds an actor may stay outside the map before it counts as a death.
+export const RETURN_LIMIT = 5;
 export class MatchManager {
   // Accept alternate rules while keeping per-match score and time state separate.
   constructor(rules = TDM_RULES) {
@@ -238,6 +240,7 @@ export class SpawnManager {
       hp: 100,
       alive: true,
       respawn: 0,
+      outside: 0,
       shield: 1.5,
       sliding: false,
       slideTime: 0,
@@ -313,6 +316,21 @@ export class DamageSystem {
   constructor(game) {
     this.game = game;
   }
+  eliminate(target) {
+    target.alive = false;
+    target.sliding = target.sprinting = false;
+    target.deaths++;
+    target.respawn = this.game.match.rules.respawn;
+    target.brain.state = "Dead";
+  }
+  // Count time spent outside the map. Running out costs a life but gives nobody the kill.
+  leaveMap(a, dt) {
+    a.outside = this.game.arena.outside(a) ? a.outside + dt : 0;
+    if (a.outside < RETURN_LIMIT) return;
+    a.hp = 0;
+    this.eliminate(a);
+    if (a === this.game.player) this.game.audio.play("death", 0.4);
+  }
   // Reject invalid damage before mutating HP; one lethal hit produces one death and score event.
   apply(target, amount, attacker, headshot = false) {
     const g = this.game;
@@ -346,11 +364,7 @@ export class DamageSystem {
     }
     // Mark dead before emitting events so additional hits cannot count the kill again.
     if (target.hp === 0) {
-      target.alive = false;
-      target.sliding = target.sprinting = false;
-      target.deaths++;
-      target.respawn = g.match.rules.respawn;
-      target.brain.state = "Dead";
+      this.eliminate(target);
       attacker.kills++;
       resupply(attacker);
       if (g.humanControllers) {

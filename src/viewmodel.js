@@ -14,12 +14,12 @@ export const easeAim = (t) => {
 
 // Hip carry: gun low on the right, barrel converging slightly on the crosshair, a light cant.
 export const HIP_POSE = Object.freeze({
-  x: 0.15,
+  x: 0.12,
   pistolX: 0.13,
-  y: -0.145,
-  z: -0.6,
-  yaw: 0.035,
-  roll: 0.03,
+  y: -0.15,
+  z: -0.56,
+  yaw: 0.02,
+  roll: -0.04,
 });
 // Low-ready sprint carry: muzzle swung down and across the body, rolled onto its side.
 export const SPRINT_POSE = Object.freeze({

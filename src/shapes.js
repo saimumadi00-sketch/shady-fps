@@ -37,7 +37,12 @@ function lathe(profile, sides, wobble = () => 1) {
       return [Math.cos(t) * k, y, Math.sin(t) * k];
     }),
   );
-  const polygons = [rings[0], rings.at(-1)];
+  return loft(rings);
+}
+// Skin a stack of rings, bottom to top, that all have the same number of corners.
+function loft(rings) {
+  const sides = rings[0].length,
+    polygons = [rings[0], rings.at(-1)];
   for (let j = 1; j < rings.length; j++)
     for (let i = 0; i < sides; i++) {
       const n = (i + 1) % sides,
@@ -51,6 +56,26 @@ function lathe(profile, sides, wobble = () => 1) {
     }
   return solid(polygons);
 }
+// A head facing -Z. Each ring is [half width, front, back, height]: the jaw tapers forward to the
+// chin and the back of the skull hangs over the neck.
+const headRings = [
+  [0.22, 0.42, 0.02, -0.5],
+  [0.38, 0.5, 0.2, -0.32],
+  [0.5, 0.47, 0.44, 0],
+  [0.49, 0.45, 0.5, 0.26],
+  [0.3, 0.27, 0.32, 0.5],
+].map(([w, front, back, y]) =>
+  [
+    [-0.6, -1],
+    [0.6, -1],
+    [1, -0.45],
+    [1, 0.4],
+    [0.55, 1],
+    [-0.55, 1],
+    [-1, 0.4],
+    [-1, -0.45],
+  ].map(([x, z]) => [x * w, y, z * (z < 0 ? front : back)]),
+);
 // A box whose twelve edges are cut at 45 degrees by `cut` of its size.
 function chamfered(cut) {
   const o = 0.5,
@@ -123,6 +148,28 @@ export const SHAPES = Object.freeze({
     ],
     8,
   ),
+  // Arm or leg segment: round-ended and narrower at the top, so two overlap into a clean joint.
+  limb: lathe(
+    [
+      [0.26, -0.5],
+      [0.5, -0.36],
+      [0.37, 0.4],
+      [0.2, 0.5],
+    ],
+    8,
+  ),
+  // Waist, ribcage and sloping shoulders in one piece.
+  torso: lathe(
+    [
+      [0.38, -0.5],
+      [0.4, -0.3],
+      [0.5, 0.16],
+      [0.46, 0.32],
+      [0.2, 0.5],
+    ],
+    8,
+  ),
+  head: loft(headRings),
   cone: lathe(
     [
       [0.5, -0.5],

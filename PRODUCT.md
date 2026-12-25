@@ -22,7 +22,7 @@ What players should remember about Crosscurrent compared with other browser shoo
 - **Console-grade feel.** Class roles, learnable recoil patterns, damage falloff, sprint-out handling, shot bloom, suppression and slides are tuned like a full shooter (see `WEAPON_ROLE_DESIGN.md`).
 - **Zero friction.** No account, no install, playable offline, and fully playable on a phone.
 - **Squad fantasy.** The operator plate shows your operator at full height holding their class weapon with the squad behind them, and the kit is changed on the figure itself.
-- **Recognisable settings, in both senses.** An options menu laid out the way shooter players already know (sensitivity, FOV, keybinds, graphics, audio), and maps with distinct identities that players remember and name (Yard 07, Rail Cut, Foundry, Quarry, Old Dhaka, Outpost).
+- **Recognisable settings, in both senses.** An options menu laid out the way shooter players already know (sensitivity, FOV, keybinds, graphics, audio), and maps with distinct identities that players remember and name (Yard 07, Rail Cut, Foundry, Quarry, Old Dhaka, Sadarghat, Lalbagh Fort, Outpost).
 
 ## Operating Context
 

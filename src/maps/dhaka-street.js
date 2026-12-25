@@ -1,4 +1,5 @@
-// Everything standing in or strung over Old Dhaka's bazaar, galis and back lanes.
+// Everything standing in or strung over Old Dhaka's bazaar, galis and back lanes. The vehicles,
+// stalls and cargo are shared with the other Dhaka maps.
 import {
   signs,
   green,
@@ -35,7 +36,7 @@ const discZ = { shape: "cylinder", pitch: Q },
   taper = { shape: "taper" };
 
 // A bar from one point to another. For a run along X, `w` is its width across Z.
-function bar(put, [x, y, z], [x2, y2, z2], w, h, color, shape = "box") {
+export function bar(put, [x, y, z], [x2, y2, z2], w, h, color, shape = "box") {
   const length = Math.hypot(x2 - x, y2 - y, z2 - z);
   put((x + x2) / 2, (y + y2) / 2, (z + z2) / 2, w, h, length, color, false, {
     shape,
@@ -44,12 +45,12 @@ function bar(put, [x, y, z], [x2, y2, z2], w, h, color, shape = "box") {
   });
 }
 // Bars through a list of points, cycling through the colours.
-function strip(put, points, w, h, ...colors) {
+export function strip(put, points, w, h, ...colors) {
   for (let i = 1; i < points.length; i++)
     bar(put, points[i - 1], points[i], w, h, colors[(i - 1) % colors.length]);
 }
 // Points along a cable that hangs `sag` below the straight line between its ends.
-const hang = (from, to, sag, steps) =>
+export const hang = (from, to, sag, steps) =>
   Array.from({ length: steps + 1 }, (_, i) => {
     const t = i / steps;
     return from.map(
@@ -105,150 +106,143 @@ function tyreWheel(put, x, z, r, width, hub) {
   put(x, r, z, 1.1 * r, width + 0.05, 1.1 * r, hub, false, discZ);
 }
 
-export function street(a) {
-  // Cycle rickshaw: the seat box stops shots; hood, frame and wheels are only for show.
-  const rickshaw = (x, z) =>
-    twice(a, x, z, (put, k) => {
-      const paint = k ? blue : scarlet,
-        accent = k ? magenta : mint;
-      put(-0.35, 0.65, 0, 1.3, 1, 1.1, paint);
-      put(-0.35, 1.15, 0, 1.36, 0.06, 1.16, yellow, false);
-      put(-0.2, 1.22, 0, 0.9, 0.12, 0.96, accent, false, bevel);
-      bar(put, [-0.72, 1.2, 0], [-0.86, 1.62, 0], 0.96, 0.1, accent);
-      // Painted sides and tail board.
-      for (const s of [-1, 1]) {
-        put(-0.35, 1.01, s * 0.56, 1.22, 0.17, 0.04, cream, false);
-        for (const [i, c] of [orange, magenta, green].entries())
-          put(-0.75 + i * 0.4, 1.01, s * 0.57, 0.06, 0.1, 0.1, c, false, {
-            angle: Q,
-            pitch: Q / 2,
-          });
-        spokedWheel(put, -0.35, s * 0.68, 0.42, paint);
-        strip(
-          put,
-          [-68, -23, 23, 68].map((deg) => {
-            const t = (deg * Math.PI) / 180;
-            return [
-              -0.35 + Math.sin(t) * 0.52,
-              0.42 + Math.cos(t) * 0.52,
-              s * 0.67,
-            ];
-          }),
-          0.16,
-          0.03,
-          orange,
-        );
-      }
+// Cycle rickshaw: the seat box stops shots; hood, frame and wheels are only for show.
 
-      put(-1.02, 0.68, 0, 0.06, 0.7, 0.9, sky, false);
-      put(-1.05, 0.74, 0, 0.36, 0.04, 0.36, orange, false, discX);
-      for (const [i, c] of [green, mint].entries())
-        put(
-          -1.06 - (i % 2) * 0.02,
-          0.48,
-          -0.17 + i * 0.34,
-          0.03,
-          0.26 - (i % 2) * 0.08,
-          0.5,
-          c,
-          false,
-          { shape: "gable" },
-        );
-      // Folding hood: slabs over the seat and a fan of cloth closing the back of each side.
-      const arch = [
-        [-1, 1.18],
-        [-1.12, 1.52],
-        [-1.02, 1.86],
-        [-0.74, 2.08],
-        [-0.36, 2.16],
-        [0.02, 2.08],
-      ];
+export function rickshaw(a, x, z) {
+  twice(a, x, z, (put, k) => {
+    const paint = k ? blue : scarlet,
+      accent = k ? magenta : mint;
+    put(-0.35, 0.65, 0, 1.3, 1, 1.1, paint);
+    put(-0.35, 1.15, 0, 1.36, 0.06, 1.16, yellow, false);
+    put(-0.2, 1.22, 0, 0.9, 0.12, 0.96, accent, false, bevel);
+    bar(put, [-0.72, 1.2, 0], [-0.86, 1.62, 0], 0.96, 0.1, accent);
+    // Painted sides and tail board.
+    for (const s of [-1, 1]) {
+      put(-0.35, 1.01, s * 0.56, 1.22, 0.17, 0.04, cream, false);
+      for (const [i, c] of [orange, magenta, green].entries())
+        put(-0.75 + i * 0.4, 1.01, s * 0.57, 0.06, 0.1, 0.1, c, false, {
+          angle: Q,
+          pitch: Q / 2,
+        });
+      spokedWheel(put, -0.35, s * 0.68, 0.42, paint);
       strip(
         put,
-        arch.map(([hx, hy]) => [hx, hy, 0]),
-        1.2,
-        0.05,
-        paint,
-        yellow,
-        paint,
-        accent,
-        paint,
-      );
-      for (const s of [-1, 1]) {
-        for (const [i, c] of [paint, yellow, paint, accent].entries()) {
-          const [p, q] = [arch[i], arch[i + 1]];
-          triangle(
-            put,
-            // Pulled in a little so the corners stay under the hood slabs.
-            [(p[0] + q[0]) * 0.46 - 0.04, (p[1] + q[1]) * 0.46 + 0.094],
-            [-0.5, 1.18],
-            s * 0.57,
-            Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.88,
-            0.03,
-            c,
-          );
-        }
-        bar(
-          put,
-          [-0.48, 1.18, s * 0.58],
-          [0.02, 2.06, s * 0.58],
-          0.03,
-          0.03,
-          steel,
-        );
-      }
-      for (let i = 0; i < 5; i++)
-        put(
-          0.03,
-          1.99,
-          -0.464 + i * 0.232,
-          0.02,
-          0.16,
-          0.232,
-          [yellow, magenta][i % 2],
-          false,
-          pennantX,
-        );
-      // Bicycle front end.
-      spokedWheel(put, 1.45, 0, 0.42);
-
-      bar(put, [0.3, 0.5, 0], [0.75, 0.42, 0], 0.05, 0.16, yellow);
-      bar(put, [0.3, 0.86, 0], [1.2, 0.94, 0], 0.05, 0.05, paint);
-      bar(put, [0.75, 0.42, 0], [1.22, 0.86, 0], 0.05, 0.05, paint);
-      bar(put, [0.75, 0.42, 0], [0.62, 1.02, 0], 0.05, 0.05, paint);
-      bar(put, [1.18, 1.14, 0], [1.45, 0.42, 0], 0.12, 0.05, steel);
-      put(0.6, 1.05, 0, 0.32, 0.09, 0.2, tyre, false, bevel);
-      for (const s of [-1, 1]) {
-        bar(
-          put,
-          [1.2, 1.12, s * 0.03],
-          [1, 1.24, s * 0.34],
-          0.045,
-          0.045,
-          steel,
-        );
-
-        put(0.75 + s * 0.14, 0.42, s * 0.12, 0.12, 0.03, 0.14, tyre, false);
-      }
-      strip(
-        put,
-        [
-          [1.2, 0.86, 0],
-          [1.45, 0.93, 0],
-          [1.7, 0.86, 0],
-        ],
-        0.12,
+        [-68, -23, 23, 68].map((deg) => {
+          const t = (deg * Math.PI) / 180;
+          return [
+            -0.35 + Math.sin(t) * 0.52,
+            0.42 + Math.cos(t) * 0.52,
+            s * 0.67,
+          ];
+        }),
+        0.16,
         0.03,
         orange,
       );
-      put(1.3, 1.08, 0, 0.13, 0.1, 0.13, yellow, false, discX);
-    });
-  rickshaw(-12.5, -3.4);
-  rickshaw(4.5, -3.6);
-  rickshaw(-19.5, -17.6);
+    }
 
-  // CNG auto-rickshaw: tall enough to hide behind.
-  twice(a, -6.5, 1.8, (put) => {
+    put(-1.02, 0.68, 0, 0.06, 0.7, 0.9, sky, false);
+    put(-1.05, 0.74, 0, 0.36, 0.04, 0.36, orange, false, discX);
+    for (const [i, c] of [green, mint].entries())
+      put(
+        -1.06 - (i % 2) * 0.02,
+        0.48,
+        -0.17 + i * 0.34,
+        0.03,
+        0.26 - (i % 2) * 0.08,
+        0.5,
+        c,
+        false,
+        { shape: "gable" },
+      );
+    // Folding hood: slabs over the seat and a fan of cloth closing the back of each side.
+    const arch = [
+      [-1, 1.18],
+      [-1.12, 1.52],
+      [-1.02, 1.86],
+      [-0.74, 2.08],
+      [-0.36, 2.16],
+      [0.02, 2.08],
+    ];
+    strip(
+      put,
+      arch.map(([hx, hy]) => [hx, hy, 0]),
+      1.2,
+      0.05,
+      paint,
+      yellow,
+      paint,
+      accent,
+      paint,
+    );
+    for (const s of [-1, 1]) {
+      for (const [i, c] of [paint, yellow, paint, accent].entries()) {
+        const [p, q] = [arch[i], arch[i + 1]];
+        triangle(
+          put,
+          // Pulled in a little so the corners stay under the hood slabs.
+          [(p[0] + q[0]) * 0.46 - 0.04, (p[1] + q[1]) * 0.46 + 0.094],
+          [-0.5, 1.18],
+          s * 0.57,
+          Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.88,
+          0.03,
+          c,
+        );
+      }
+      bar(
+        put,
+        [-0.48, 1.18, s * 0.58],
+        [0.02, 2.06, s * 0.58],
+        0.03,
+        0.03,
+        steel,
+      );
+    }
+    for (let i = 0; i < 5; i++)
+      put(
+        0.03,
+        1.99,
+        -0.464 + i * 0.232,
+        0.02,
+        0.16,
+        0.232,
+        [yellow, magenta][i % 2],
+        false,
+        pennantX,
+      );
+    // Bicycle front end.
+    spokedWheel(put, 1.45, 0, 0.42);
+
+    bar(put, [0.3, 0.5, 0], [0.75, 0.42, 0], 0.05, 0.16, yellow);
+    bar(put, [0.3, 0.86, 0], [1.2, 0.94, 0], 0.05, 0.05, paint);
+    bar(put, [0.75, 0.42, 0], [1.22, 0.86, 0], 0.05, 0.05, paint);
+    bar(put, [0.75, 0.42, 0], [0.62, 1.02, 0], 0.05, 0.05, paint);
+    bar(put, [1.18, 1.14, 0], [1.45, 0.42, 0], 0.12, 0.05, steel);
+    put(0.6, 1.05, 0, 0.32, 0.09, 0.2, tyre, false, bevel);
+    for (const s of [-1, 1]) {
+      bar(put, [1.2, 1.12, s * 0.03], [1, 1.24, s * 0.34], 0.045, 0.045, steel);
+
+      put(0.75 + s * 0.14, 0.42, s * 0.12, 0.12, 0.03, 0.14, tyre, false);
+    }
+    strip(
+      put,
+      [
+        [1.2, 0.86, 0],
+        [1.45, 0.93, 0],
+        [1.7, 0.86, 0],
+      ],
+      0.12,
+      0.03,
+      orange,
+    );
+    put(1.3, 1.08, 0, 0.13, 0.1, 0.13, yellow, false, discX);
+  });
+}
+
+// CNG auto-rickshaw: tall enough to hide behind.
+
+export function cng(a, x, z) {
+  twice(a, x, z, (put) => {
     const body = [0.08, 0.5, 0.27],
       shade = [0.05, 0.36, 0.2];
     put(0, 1, 0, 2.6, 1.5, 1.4, body, true, { hidden: true });
@@ -291,9 +285,12 @@ export function street(a) {
       yellow,
     );
   });
+}
 
-  // Tea stalls break the long view down the street; the tarpaulin roof is decoration.
-  twice(a, -17.5, -0.6, (put, k) => {
+// Tea stalls break the long view down the street; the tarpaulin roof is decoration.
+
+export function teaStall(a, x, z) {
+  twice(a, x, z, (put, k) => {
     const cloth = k ? blue : scarlet;
     put(0, 1.1, 0, 2.6, 2.2, 1.8, timber, true, { hidden: true });
     put(0, 0.48, 0, 2.56, 0.96, 1.76, wood, false);
@@ -377,134 +374,12 @@ export function street(a) {
         );
     }
   });
+}
 
-  // Chowk centrepiece: a tiled plinth and a flag of Bangladesh.
-  const chowk = (...args) => {
-    const look = args[8] || {};
-    return Object.assign(a.box(...args.slice(0, 8)), look);
-  };
-  chowk(0, 0.5, 0, 3.2, 1, 3.2, cream);
-  chowk(0, 0.08, 0, 3.32, 0.16, 3.32, [0.56, 0.3, 0.24], false);
-  chowk(0, 0.55, 0, 3.24, 0.56, 3.24, blue, false);
-  chowk(0, 0.98, 0, 3.3, 0.1, 3.3, [0.56, 0.3, 0.24], false);
-  chowk(0, 1.6, 0, 1.6, 1.2, 1.6, pink);
-  chowk(0, 1.1, 0, 1.74, 0.16, 1.74, cream, false);
-  chowk(0, 2.24, 0, 1.76, 0.12, 1.76, cream, false);
-  chowk(0, 2.44, 0, 1.1, 0.3, 1.1, pink, false, taper);
-  chowk(0, 5.1, 0, 0.1, 5.2, 0.1, steel, false, round);
-  chowk(0, 7.74, 0, 0.18, 0.18, 0.18, yellow, false, { shape: "sphere" });
-  for (const s of [-1, 1])
-    for (const side of [0, 1]) {
-      // Place a tile `u` along one of the four faces.
-      const face = (u, y, out, size, color, look = {}) =>
-        side
-          ? chowk(s * out, y, u, 0.04, size, size, color, false, look)
-          : chowk(u, y, s * out, 0.04, size, size, color, false, {
-              ...look,
-              angle: Q,
-            });
-      for (let i = 0; i < 5; i++) {
-        face(-1.2 + i * 0.6, 0.55, 1.62, 0.32, i % 2 ? cream : yellow, {
-          pitch: Q / 2,
-        });
-      }
-      face(0, 1.66, 0.8, 0.7, cream);
-      face(0, 1.66, 0.82, 0.4, green, { pitch: Q / 2 });
-      // Marigold garland swagged under the cap.
-      const swag = hang([-0.8, 2.12, 0], [0.8, 2.12, 0], 0.22, 4).map(
-        ([u, y]) => (side ? [s * 0.86, y, u] : [u, y, s * 0.86]),
-      );
-      strip(
-        (x, y, z, ...rest) => chowk(x, y, z, ...rest),
-        swag,
-        0.08,
-        0.09,
-        orange,
-        yellow,
-      );
-    }
-  chowk(1.15, 7, 0, 2.2, 1.32, 0.05, green, false);
-  // Crossed bars turn the eight-sided disc into a sixteen-sided one. It sits toward the hoist.
-  chowk(1.04, 7, 0, 0.88, 0.09, 0.88, red, false, discZ);
-  for (let i = 0; i < 4; i++)
-    chowk(1.04, 7, 0, 0.09, 0.88, 0.175, red, false, {
-      angle: Q,
-      pitch: ((i + 0.5) * Q) / 2,
-    });
+// Decorated truck: slatted timber bed, painted cab and a crown board.
 
-  // Jute sacks and crates. Each leaves a clear row of the 2 m bot grid.
-  for (const [x, z, w, h, d] of [
-    [-6, -4.3, 1.6, 1, 1.1],
-    [-21.6, -4.2, 1.2, 1.1, 1.8],
-    [17, -17.9, 1.8, 1, 1.4],
-  ])
-    twice(a, x, z, (put, k) => {
-      put(0, h / 2, 0, w, h, d, jute, true, { hidden: true });
-      const nx = Math.round(w / 0.65),
-        nz = Math.round(d / 0.65),
-        sw = w / nx,
-        sd = d / nz;
-      for (let i = 0; i < nx; i++)
-        for (let j = 0; j < nz; j++) {
-          const sx = (i + 0.5) * sw - w / 2,
-            sz = (j + 0.5) * sd - d / 2,
-            n = i * nz + j + k,
-            cloth = jute.map((c) => c * (0.9 + 0.1 * (n % 3)));
-          if ((i + j) % 2) {
-            // Two full sacks slumped on each other.
-            put(sx, h * 0.26, sz, sw, h * 0.52, sd, cloth, false, bevel);
-            put(sx, h * 0.75, sz, sw * 0.96, h * 0.5, sd * 0.96, jute, false, {
-              shape: "bevel",
-              angle: 0.08,
-            });
-            continue;
-          }
-          // An open sack with a rolled lip, heaped with spice, rice or lentils.
-          put(sx, h * 0.44, sz, sw, h * 0.88, sd, cloth, false, bevel);
-          put(sx, h * 0.87, sz, sw * 0.9, 0.09, sd * 0.9, wood, false, round);
-          put(
-            sx,
-            h * 0.96,
-            sz,
-            sw * 0.76,
-            0.16,
-            sd * 0.76,
-            [orange, cream, scarlet, yellow][n % 4],
-            false,
-            dome,
-          );
-        }
-    });
-  for (const [x, z, d] of [
-    [-13, 4.2, 1.2],
-    [-12, -17.8, 1.6],
-  ])
-    twice(a, x, z, (put, k) => {
-      put(0, 0.55, 0, 2, 1.1, d, timber, true, { hidden: true });
-      // Slabs a little wider than the dark core read as slats on all four sides.
-      put(0, 0.47, 0, 1.9, 0.94, d - 0.1, timber, false);
-      for (const [i, y] of [0.12, 0.33, 0.55, 0.77, 0.98].entries())
-        put(0, y, 0, 1.96, 0.16, d - 0.04, i < 2 ? wood : jute, false);
-      for (const px of [-0.96, 0.96])
-        for (const s of [-1, 1])
-          put(px, 0.54, s * (d / 2 - 0.02), 0.1, 1.08, 0.07, wood, false);
-      for (let i = 0; i < 3; i++)
-        for (const s of [-1, 1])
-          put(
-            -0.6 + i * 0.6,
-            1.1,
-            s * d * 0.22,
-            0.5,
-            0.18,
-            0.44,
-            i % 2 ? (k ? mint : orange) : k ? yellow : green,
-            false,
-            dome,
-          );
-    });
-
-  // Decorated truck: slatted timber bed, painted cab and a crown board.
-  twice(a, 3.5, -14.2, (put, k) => {
+export function truck(a, x, z) {
+  twice(a, x, z, (put, k) => {
     const paint = k ? green : blue;
     put(-0.6, 1.3, 0, 3, 1.8, 2, wood, true, { hidden: true });
     put(1.6, 1.15, 0, 1.4, 1.5, 1.9, yellow, true, { hidden: true });
@@ -590,6 +465,153 @@ export function street(a) {
     put(-2.11, 1.36, 0, 0.05, 1, 1.5, cream, false);
     put(-2.13, 1.36, 0, 0.6, 0.05, 0.6, scarlet, false, discX);
   });
+}
+
+// A stack of jute sacks filling a w x h x d box.
+export function sacks(a, x, z, w, h, d) {
+  twice(a, x, z, (put, k) => {
+    put(0, h / 2, 0, w, h, d, jute, true, { hidden: true });
+    const nx = Math.round(w / 0.65),
+      nz = Math.round(d / 0.65),
+      sw = w / nx,
+      sd = d / nz;
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const sx = (i + 0.5) * sw - w / 2,
+          sz = (j + 0.5) * sd - d / 2,
+          n = i * nz + j + k,
+          cloth = jute.map((c) => c * (0.9 + 0.1 * (n % 3)));
+        if ((i + j) % 2) {
+          // Two full sacks slumped on each other.
+          put(sx, h * 0.26, sz, sw, h * 0.52, sd, cloth, false, bevel);
+          put(sx, h * 0.75, sz, sw * 0.96, h * 0.5, sd * 0.96, jute, false, {
+            shape: "bevel",
+            angle: 0.08,
+          });
+          continue;
+        }
+        // An open sack with a rolled lip, heaped with spice, rice or lentils.
+        put(sx, h * 0.44, sz, sw, h * 0.88, sd, cloth, false, bevel);
+        put(sx, h * 0.87, sz, sw * 0.9, 0.09, sd * 0.9, wood, false, round);
+        put(
+          sx,
+          h * 0.96,
+          sz,
+          sw * 0.76,
+          0.16,
+          sd * 0.76,
+          [orange, cream, scarlet, yellow][n % 4],
+          false,
+          dome,
+        );
+      }
+  });
+}
+
+// A slatted fruit crate, 2 m long and d deep.
+export function crate(a, x, z, d) {
+  twice(a, x, z, (put, k) => {
+    put(0, 0.55, 0, 2, 1.1, d, timber, true, { hidden: true });
+    // Slabs a little wider than the dark core read as slats on all four sides.
+    put(0, 0.47, 0, 1.9, 0.94, d - 0.1, timber, false);
+    for (const [i, y] of [0.12, 0.33, 0.55, 0.77, 0.98].entries())
+      put(0, y, 0, 1.96, 0.16, d - 0.04, i < 2 ? wood : jute, false);
+    for (const px of [-0.96, 0.96])
+      for (const s of [-1, 1])
+        put(px, 0.54, s * (d / 2 - 0.02), 0.1, 1.08, 0.07, wood, false);
+    for (let i = 0; i < 3; i++)
+      for (const s of [-1, 1])
+        put(
+          -0.6 + i * 0.6,
+          1.1,
+          s * d * 0.22,
+          0.5,
+          0.18,
+          0.44,
+          i % 2 ? (k ? mint : orange) : k ? yellow : green,
+          false,
+          dome,
+        );
+  });
+}
+
+export function street(a) {
+  rickshaw(a, -12.5, -3.4);
+  rickshaw(a, 4.5, -3.6);
+  rickshaw(a, -19.5, -17.6);
+
+  cng(a, -6.5, 1.8);
+
+  teaStall(a, -17.5, -0.6);
+
+  // Chowk centrepiece: a tiled plinth and a flag of Bangladesh.
+  const chowk = (...args) => {
+    const look = args[8] || {};
+    return Object.assign(a.box(...args.slice(0, 8)), look);
+  };
+  chowk(0, 0.5, 0, 3.2, 1, 3.2, cream);
+  chowk(0, 0.08, 0, 3.32, 0.16, 3.32, [0.56, 0.3, 0.24], false);
+  chowk(0, 0.55, 0, 3.24, 0.56, 3.24, blue, false);
+  chowk(0, 0.98, 0, 3.3, 0.1, 3.3, [0.56, 0.3, 0.24], false);
+  chowk(0, 1.6, 0, 1.6, 1.2, 1.6, pink);
+  chowk(0, 1.1, 0, 1.74, 0.16, 1.74, cream, false);
+  chowk(0, 2.24, 0, 1.76, 0.12, 1.76, cream, false);
+  chowk(0, 2.44, 0, 1.1, 0.3, 1.1, pink, false, taper);
+  chowk(0, 5.1, 0, 0.1, 5.2, 0.1, steel, false, round);
+  chowk(0, 7.74, 0, 0.18, 0.18, 0.18, yellow, false, { shape: "sphere" });
+  for (const s of [-1, 1])
+    for (const side of [0, 1]) {
+      // Place a tile `u` along one of the four faces.
+      const face = (u, y, out, size, color, look = {}) =>
+        side
+          ? chowk(s * out, y, u, 0.04, size, size, color, false, look)
+          : chowk(u, y, s * out, 0.04, size, size, color, false, {
+              ...look,
+              angle: Q,
+            });
+      for (let i = 0; i < 5; i++) {
+        face(-1.2 + i * 0.6, 0.55, 1.62, 0.32, i % 2 ? cream : yellow, {
+          pitch: Q / 2,
+        });
+      }
+      face(0, 1.66, 0.8, 0.7, cream);
+      face(0, 1.66, 0.82, 0.4, green, { pitch: Q / 2 });
+      // Marigold garland swagged under the cap.
+      const swag = hang([-0.8, 2.12, 0], [0.8, 2.12, 0], 0.22, 4).map(
+        ([u, y]) => (side ? [s * 0.86, y, u] : [u, y, s * 0.86]),
+      );
+      strip(
+        (x, y, z, ...rest) => chowk(x, y, z, ...rest),
+        swag,
+        0.08,
+        0.09,
+        orange,
+        yellow,
+      );
+    }
+  chowk(1.15, 7, 0, 2.2, 1.32, 0.05, green, false);
+  // Crossed bars turn the eight-sided disc into a sixteen-sided one. It sits toward the hoist.
+  chowk(1.04, 7, 0, 0.88, 0.09, 0.88, red, false, discZ);
+  for (let i = 0; i < 4; i++)
+    chowk(1.04, 7, 0, 0.09, 0.88, 0.175, red, false, {
+      angle: Q,
+      pitch: ((i + 0.5) * Q) / 2,
+    });
+
+  // Jute sacks and crates. Each leaves a clear row of the 2 m bot grid.
+  for (const [x, z, w, h, d] of [
+    [-6, -4.3, 1.6, 1, 1.1],
+    [-21.6, -4.2, 1.2, 1.1, 1.8],
+    [17, -17.9, 1.8, 1, 1.4],
+  ])
+    sacks(a, x, z, w, h, d);
+  for (const [x, z, d] of [
+    [-13, 4.2, 1.2],
+    [-12, -17.8, 1.6],
+  ])
+    crate(a, x, z, d);
+
+  truck(a, 3.5, -14.2);
 
   // Electric poles along the bazaar, strung with drooping cable.
   const poles = [-20, -4.8, 10.8],

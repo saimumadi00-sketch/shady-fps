@@ -609,7 +609,7 @@ export function solveHands(kind, shapes) {
     // Rolled up the right side and yawed forward: the palm carries the gun, the fingers climb
     // the far side and the back of the wrist lines up with a forearm from the lower left.
     const roll = 25 * DEG,
-      yaw = 25 * DEG;
+      yaw = 40 * DEG;
     const cup = (held, hw, bottom, z, thumb) =>
       poseHand(
         sdf,
@@ -623,16 +623,16 @@ export function solveHands(kind, shapes) {
             [Math.sin(roll), -Math.cos(roll), 0],
             false,
           ),
-          [hw * 0.6, bottom, z],
+          [hw * 0.6 + 0.012, bottom, z],
         ),
         { held, thumb },
       );
-    // The thumb runs straight forward from its base along the lower left side (so it does not
-    // read as a raised thumb from behind), kept on the handguard even when it is short.
+    // The thumb lies low along the left side (higher up, perspective makes it stand like a
+    // spike), kept on the handguard even when it is short.
     support = cup(field([hg.box]), hg.hw, hg.bottom, z0, (base) => [
       -hg.hw - THUMB.r * 0.85,
-      hg.bottom + 0.03,
-      Math.max(base[2] - 0.125, hg.front + 0.012),
+      hg.bottom + 0.012,
+      Math.max(base[2] - 0.09, hg.front + 0.012),
     ]);
     // Reload: palm on the left face of the magazine, fingers around its front. A rifle fed by
     // clips has only a flush floorplate there, which the hand cups from below instead.
@@ -964,8 +964,8 @@ export function buildHands(emit, part, opts, capture) {
       ? supportArm(support, [-0.13, -0.5, 0.44], [-0.2, -0.76, 0.8], part)
       : supportArm(
           support,
-          [-0.13, -0.5, z0 + 0.36],
-          [-0.24, -0.8, 0.86],
+          [-0.3, -0.36, z0 + 0.36],
+          [-0.36, -0.62, 0.86],
           part,
         ),
   );

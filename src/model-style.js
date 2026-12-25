@@ -15,7 +15,7 @@ const STYLES = {
     head: "helmet",
     pack: "slim",
     eyewear: true,
-    build: { shoulder: 0.206, chest: 1, limb: 1, stance: 0.09, spread: 0.105 },
+    build: { shoulder: 0.206, chest: 1, limb: 1, stance: 0.09, spread: 0.125 },
   },
   // Engineer: slate blue-grey, black chest rig, ball cap and ear protection, radio pack.
   engineer: {
@@ -33,7 +33,7 @@ const STYLES = {
       chest: 0.94,
       limb: 0.94,
       stance: 0.04,
-      spread: 0.1,
+      spread: 0.115,
     },
   },
   // Marksman: khaki, brown chest rig, boonie hat and a scarf over the lower face.
@@ -53,7 +53,7 @@ const STYLES = {
       chest: 0.88,
       limb: 0.88,
       stance: 0.12,
-      spread: 0.09,
+      spread: 0.108,
     },
   },
   // Machine gunner: olive, heavy dark carrier, full helmet, balaclava and an ammunition pack.
@@ -64,7 +64,7 @@ const STYLES = {
     gloves: [0.13, 0.13, 0.13],
     boots: [0.15, 0.13, 0.11],
     hair: [0.1, 0.1, 0.1],
-    scarf: [0.11, 0.12, 0.12],
+    scarf: [0.17, 0.18, 0.18],
     roll: [0.52, 0.43, 0.27],
     head: "helmet",
     pack: "heavy",
@@ -74,7 +74,7 @@ const STYLES = {
       chest: 1.1,
       limb: 1.12,
       stance: 0.06,
-      spread: 0.13,
+      spread: 0.145,
     },
   },
 };

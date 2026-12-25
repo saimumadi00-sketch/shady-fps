@@ -100,7 +100,7 @@ try {
     __arena.game.match.bleedTime = __arena.game.match.rules.bleedInterval;
   });
   await page.waitForSelector("#end", { state: "visible" });
-  assert.equal(await page.locator("#winner").textContent(), "Cyan wins");
+  assert.equal(await page.locator("#winner").textContent(), "BNP wins");
   assert.equal(await page.locator("#finalScore").textContent(), "3 : 0");
   await page.click("#restart");
   assert.deepEqual(

@@ -10,14 +10,14 @@ export const UPPER_ARM = 0.29,
 // The butt's place in upper-body space [right, up from the hips, back], and the inward turn
 // of the muzzle, per original weapon (0-4). `low` is carried ready, `aim` sighted.
 const HOLDS = [
-  // Rifle: butt in the shoulder pocket.
-  { low: [0.13, 0.455, -0.1], aim: [0.098, 0.535, -0.09], twist: 0.05 },
+  // Rifle: carried under the arm, brought up to the shoulder pocket to aim.
+  { low: [0.165, 0.375, -0.01], aim: [0.098, 0.535, -0.09], twist: 0.05 },
   // Submachine gun: tight to the chest and square on.
-  { low: [0.115, 0.485, -0.09], aim: [0.085, 0.55, -0.08], twist: 0.03 },
+  { low: [0.15, 0.385, -0.02], aim: [0.085, 0.55, -0.08], twist: 0.03 },
   // Pistol: pushed out from the breastbone in both hands.
   { low: [0.03, 0.42, -0.02], aim: [0.02, 0.63, 0], twist: 0.01 },
   // Marksman rifle: muzzle carried a little further across the body.
-  { low: [0.14, 0.44, -0.1], aim: [0.098, 0.53, -0.09], twist: 0.09 },
+  { low: [0.17, 0.37, 0], aim: [0.098, 0.53, -0.09], twist: 0.09 },
   // Machine gun: clamped under the arm, brought up to the shoulder only to aim.
   { low: [0.185, 0.29, 0.02], aim: [0.105, 0.52, -0.08], twist: 0.07 },
 ];
@@ -31,7 +31,8 @@ export const holdsPistol = ({ grip, support }) =>
 // Returns { stock, twist, pitch, back, hand }: `back` is a pistol's distance ahead of the pivot
 // (0 for a long gun), and `hand` is where the support hand is during a reload: 0 on the gun,
 // 1 at the magazine, 2 at the belt.
-export function holdPose(a, time, pistol) {
+// `cycle` counts strides (see character-gait.js), so the gun swings with the legs.
+export function holdPose(a, cycle, pistol) {
   const hold = HOLDS[pistol ? 2 : weaponBase(a.weapon)],
     aiming = a.aim && !a.sprinting && !(a.reload > 0),
     [x, u, z] = aiming ? hold.aim : hold.low,
@@ -52,7 +53,7 @@ export function holdPose(a, time, pistol) {
   }
   if (a.sprinting) {
     // Carried across the chest, swinging with the stride.
-    const swing = Math.sin(time * 12 + a.id * 0.7);
+    const swing = Math.sin(cycle * Math.PI * 2);
     pose.pitch = (pistol ? -0.55 : -0.42) + swing * 0.05;
     pose.twist = (pistol ? 0.25 : 0.8) + swing * 0.07;
     pose.stock = pistol ? [0.05, 0.4, 0] : [0.16, 0.42 + swing * 0.012, -0.12];
@@ -79,15 +80,21 @@ export function holdPose(a, time, pistol) {
   return pose;
 }
 
-// Two-bone arm: the elbow between a shoulder and a wrist, bent toward `pole`. A wrist out of
-// reach straightens the arm.
-export function elbowAt(shoulder, wrist, pole) {
+// Two-bone arm (or leg): the elbow between a shoulder and a wrist, bent toward `pole`. A wrist
+// out of reach straightens the arm.
+export function elbowAt(
+  shoulder,
+  wrist,
+  pole,
+  upper = UPPER_ARM,
+  fore = FOREARM,
+) {
   const d = wrist.map((v, i) => v - shoulder[i]),
     span = Math.hypot(...d),
     n = d.map((v) => v / span),
-    reach = clamp(span, Math.abs(UPPER_ARM - FOREARM), UPPER_ARM + FOREARM),
-    along = (UPPER_ARM ** 2 - FOREARM ** 2 + reach ** 2) / (2 * reach),
-    bend = Math.sqrt(Math.max(0, UPPER_ARM ** 2 - along ** 2)),
+    reach = clamp(span, Math.abs(upper - fore), upper + fore),
+    along = (upper ** 2 - fore ** 2 + reach ** 2) / (2 * reach),
+    bend = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)),
     k = pole[0] * n[0] + pole[1] * n[1] + pole[2] * n[2],
     side = pole.map((v, i) => v - n[i] * k),
     length = Math.hypot(...side) || 1;
