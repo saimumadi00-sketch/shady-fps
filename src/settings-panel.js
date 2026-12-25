@@ -55,6 +55,7 @@ export function settingsPanelHTML({ buttonClass = "secondary-button" } = {}) {
       ["high", "High"],
     ])}
     ${check("autoQuality", "Auto resolution")}
+    ${check("limitFps", "Limit to 30 fps (cooler, saves battery)")}
     ${check("showStats", "Show performance stats")}
     ${check("reducedMotion", "Reduced motion")}
   </section>

@@ -1,7 +1,12 @@
 // Application entry point: connects DOM menus, input, simulation, rendering, and offline installation.
 import { NetworkClient } from "./network.js";
 import { InputManager } from "./input.js";
-import { SettingsManager, QualityManager, AudioManager } from "./settings.js";
+import {
+  SettingsManager,
+  QualityManager,
+  AudioManager,
+  frameDue,
+} from "./settings.js";
 import { FrameTimings } from "./frame-timings.js";
 import { FootstepTracker, ImpactTracker, lineOfSound } from "./audio.js";
 import { outpostMap } from "./outpost-map.js";
@@ -588,6 +593,7 @@ try {
   // Use wall time for presentation and bounded fixed steps for deterministic gameplay.
   function frame(now) {
     requestAnimationFrame(frame);
+    if (!frameDue(now - last, settings.values.limitFps)) return;
     const raw = (now - last) / 1000;
     last = now;
     if (document.hidden || contextLost) {

@@ -88,6 +88,18 @@ const VIEWMODEL_FOV = (58 * Math.PI) / 180,
   VIEWMODEL_FOV_AIM = (42 * Math.PI) / 180,
   // A pistol is held out at arm's length, so it keeps a wider view of the hands and slide.
   VIEWMODEL_FOV_PISTOL = (46 * Math.PI) / 180;
+// Rods, trim and small props that the Low preset leaves out of maps with their own look: the older
+// maps are light already. Beyond the walls only larger shapes read. Cover is always drawn, and so are
+// uprights, or the roofs and domes they carry would float.
+export function isDetail(arena, b) {
+  // The lobby backdrop passes a bare scene without solids or bounds: draw all of it.
+  if (!arena.look || !arena.solids || arena.solids.includes(b)) return false;
+  if (b.h > 1.5 && !b.pitch) return false;
+  const across = [b.w, b.h, b.d].sort((x, y) => x - y)[1],
+    { w, d } = arena.bounds,
+    outside = Math.abs(b.x) > w / 2 + 1 || Math.abs(b.z) > d / 2 + 1;
+  return across < (outside ? 1.8 : 0.3);
+}
 export class Renderer {
   // Allocate reusable CPU buffers before creating GPU resources.
   constructor(canvas, arena) {
@@ -163,9 +175,12 @@ export class Renderer {
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
       }
       const count = SHAPES[shape].length / 6,
-        boxes = this.arena.boxes.filter(
+        all = this.arena.boxes.filter(
           (b) => !b.hidden && (b.shape || "box") === shape,
-        );
+        ),
+        main = all.filter((b) => !isDetail(this.arena, b)),
+        // Detail goes last, so the Low preset can simply draw fewer instances.
+        boxes = [...main, ...all.filter((b) => isDetail(this.arena, b))];
       if (boxes.length) {
         const data = new Float32Array(boxes.length * 11);
         boxes.forEach((b, i) =>
@@ -185,6 +200,7 @@ export class Renderer {
         );
         const batch = this.batch(vertices, count, data, gl.STATIC_DRAW);
         batch.instances = boxes.length;
+        batch.mainInstances = main.length;
         this.staticBatches.push(batch);
       }
       this.dynamicBatches[shape] = this.batch(
@@ -385,7 +401,8 @@ export class Renderer {
     );
     g.uniformMatrix4fv(this.vp, false, this.matrix);
     g.uniform3f(this.eye, cam.x, cam.y, cam.z);
-    for (const batch of this.staticBatches) this.draw(batch, batch.instances);
+    for (const batch of this.staticBatches)
+      this.draw(batch, quality.lite ? batch.mainInstances : batch.instances);
     if (this.arena.look) this.drawSky(cam);
     const used = Object.fromEntries(SHAPE_NAMES.map((s) => [s, 0])),
       capacity = this.dynamic.box.length / 11;

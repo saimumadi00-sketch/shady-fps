@@ -20,6 +20,7 @@ const RANGES = {
 const BOOLEANS = [
   "sound",
   "autoQuality",
+  "limitFps",
   "invertY",
   "showStats",
   "reducedMotion",
@@ -34,8 +35,9 @@ export function formatSetting(key, v) {
 export class SettingsManager {
   // Load known settings only; invalid or blocked storage must never prevent startup.
   constructor() {
+    const phone = matchMedia("(pointer:coarse)").matches;
     this.values = {
-      quality: matchMedia("(pointer:coarse)").matches ? "low" : "medium",
+      quality: phone ? "low" : "medium",
       difficulty: "normal",
       sensitivity: 1,
       adsSensitivity: 1,
@@ -44,6 +46,8 @@ export class SettingsManager {
       sound: true,
       volume: 80,
       autoQuality: true,
+      // Full-rate rendering can overheat a phone.
+      limitFps: phone,
       showStats: false,
       reducedMotion: false,
       callsign: "",
@@ -99,7 +103,12 @@ export class SettingsManager {
     }
     for (const key of BOOLEANS)
       if (typeof v[key] !== "boolean")
-        v[key] = !["invertY", "showStats", "reducedMotion"].includes(key);
+        v[key] = ![
+          "limitFps",
+          "invertY",
+          "showStats",
+          "reducedMotion",
+        ].includes(key);
     if (!CROSSHAIRS.includes(v.crosshair)) v.crosshair = CROSSHAIRS[0];
     v.callsign =
       typeof v.callsign === "string" ? v.callsign.trim().slice(0, 16) : "";
@@ -171,11 +180,16 @@ export class SettingsManager {
   }
 }
 // Render scale ignores device pixel ratio to keep high-DPI screens within a predictable GPU budget.
+// `lite` leaves out a detailed map's smallest decoration (see isDetail in renderer.js).
 export const PRESETS = {
-  low: { scale: 0.65, min: 0.45, effects: 10, shadows: false },
+  low: { scale: 0.65, min: 0.45, effects: 10, shadows: false, lite: true },
   medium: { scale: 0.9, min: 0.55, effects: 24, shadows: true },
   high: { scale: 1.15, min: 0.6, effects: 48, shadows: true },
 };
+// Whether to draw this frame under the 30 fps limit. The 3 ms of slack absorbs display jitter, so
+// 60, 90 and 120 Hz screens all settle on an even 30.
+export const frameDue = (elapsedMs, limited) =>
+  !limited || elapsedMs >= 1000 / 30 - 3;
 export class QualityManager {
   // Retain preferences so menu changes are observed by the runtime subsystem.
   constructor(settings) {
@@ -197,6 +211,7 @@ export class QualityManager {
       this.scale = p.scale;
       this.effects = p.effects;
       this.shadows = p.shadows;
+      this.lite = !!p.lite;
       this.elapsed = this.frames = this.slow = this.fast = 0;
     }
   }
@@ -210,8 +225,9 @@ export class QualityManager {
     this.elapsed = 0;
     this.frames = 0;
     if (!this.settings.values.autoQuality) return;
-    this.slow = this.fps < 43 ? this.slow + 1 : 0;
-    this.fast = this.fps > 57 ? this.fast + 1 : 0;
+    const [low, high] = this.settings.values.limitFps ? [26, 28] : [43, 57];
+    this.slow = this.fps < low ? this.slow + 1 : 0;
+    this.fast = this.fps > high ? this.fast + 1 : 0;
     const p = PRESETS[this.preset];
     // Lower visual cost after sustained slow frames without changing simulation tick speed.
     if (this.slow >= 2) {
