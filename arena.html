@@ -7,7 +7,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0b0d0f" />
+    <meta name="theme-color" content="#12222d" />
     <meta
       name="description"
       content="Crosscurrent: a lightweight, offline 5v5 browser FPS."
@@ -25,6 +25,7 @@
       crossorigin
     />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./hud.css" />
   </head>
   <body>
     <main id="game">
@@ -32,78 +33,191 @@
       <canvas id="canvas" aria-label="First-person game view"></canvas>
       <!-- Live match HUD; JavaScript reads simulation state and updates these stable element IDs. -->
       <div id="hud" hidden>
-        <!-- First child, so the scope overlay sits beneath every other HUD element. -->
-        <div id="scope" aria-hidden="true" hidden><b></b><i></i><i></i></div>
-        <div id="grade" aria-hidden="true"></div>
-        <div class="topline">
-          <div class="map-label">
-            <b id="mapName">Yard 07</b
-            ><span id="modeLabel">Team Deathmatch</span>
-          </div>
-          <div class="scoreboard" aria-label="Score">
-            <b class="cyan num" id="scoreA" aria-label="Cyan score">0</b>
-            <div>
-              <span id="scoreTarget">First to 30</span
-              ><strong id="timer" class="num">07:00</strong>
-            </div>
-            <b class="orange num" id="scoreB" aria-label="Ember score">0</b>
-          </div>
-          <button id="pauseButton" class="hud-button" aria-label="Pause game">
-            Pause
-          </button>
+        <!-- Icon sheet shared by the HUD, the kill feed (src/hud.js) and the touch buttons. -->
+        <svg hidden aria-hidden="true">
+          <symbol id="i-cyan" viewBox="0 0 24 24">
+            <path d="M12 3 23 21H1z" />
+          </symbol>
+          <symbol id="i-ember" viewBox="0 0 24 24">
+            <path d="M12 1 23 12 12 23 1 12z" />
+          </symbol>
+          <symbol id="i-health" viewBox="0 0 24 24">
+            <path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6z" />
+          </symbol>
+          <symbol id="i-alert" viewBox="0 0 24 24">
+            <path
+              fill-rule="evenodd"
+              d="M12 1 24 22H0zM10.5 8v7h3V8zm0 9v3h3v-3z"
+            />
+          </symbol>
+          <symbol id="i-head" viewBox="0 0 24 24">
+            <path
+              fill-rule="evenodd"
+              d="M7 2h10l5 6v7l-4 3v4H6v-4l-4-3V8zM6 9.5V14l4 1 1-3.5zm12 0-5 2 1 3.5 4-1zM12 15l-1.5 3h3z"
+            />
+          </symbol>
+          <symbol id="i-round" viewBox="0 0 24 24">
+            <path d="m12 1 4 6v9H8V7zM8 18h8v4H8z" />
+          </symbol>
+          <symbol id="i-aim" viewBox="0 0 24 24">
+            <path
+              fill-rule="evenodd"
+              d="M8 3h8l5 5v8l-5 5H8l-5-5V8zm1.2 3L6 9.2v5.6L9.2 18h5.6l3.2-3.2V9.2L14.8 6zM11 0h2v8h-2zm0 16h2v8h-2zM0 11h8v2H0zm16 0h8v2h-8z"
+            />
+          </symbol>
+          <symbol id="i-reload" viewBox="0 0 24 24">
+            <path
+              d="M8 3h7l4 3 3-3v9h-9l3-3-2.5-2H9.3L6 10.3v3.4L9.3 17h5.4l2-2H21l-5 6H8l-6-6V9z"
+            />
+          </symbol>
+          <symbol id="i-jump" viewBox="0 0 24 24">
+            <path d="m12 1 10 11h-6v5H8v-5H2zM4 19h16v4H4z" />
+          </symbol>
+          <symbol id="i-crouch" viewBox="0 0 24 24">
+            <path d="M12 17 2 6h6V1h8v5h6zM4 19h16v4H4z" />
+          </symbol>
+          <symbol id="i-sprint" viewBox="0 0 24 24">
+            <path d="M1 3h6l7 9-7 9H1l7-9zm10 0h5l7 9-7 9h-5l7-9z" />
+          </symbol>
+          <symbol id="i-swap" viewBox="0 0 24 24">
+            <path d="M1 6h13V1l9 9H1zM23 18H10v5l-9-9h22z" />
+          </symbol>
+          <symbol id="i-pause" viewBox="0 0 24 24">
+            <path d="M4 2h6v20H4zM14 2h6v20h-6z" />
+          </symbol>
+          <symbol id="i-arrow" viewBox="0 0 24 24">
+            <path d="m12 1 9 21-9-5-9 5z" />
+          </symbol>
+        </svg>
+        <!-- Beneath every other HUD element, so the read-outs stay clear through a scope. -->
+        <div id="scope" aria-hidden="true" hidden>
+          <svg viewBox="-100 -100 200 200">
+            <path
+              class="edge"
+              d="M-100 0h64M36 0h64M0 36v64M-36 0H-5M5 0h31M0 5v31M0-5v-31M-12-2.5v5M-24-2.5v5M12-2.5v5M24-2.5v5M-2.5 12h5M-2.5 24h5"
+            />
+            <path
+              d="M-100 0h64M36 0h64M0 36v64M-36 0H-5M5 0h31M0 5v31M0-5v-31M-12-2.5v5M-24-2.5v5M12-2.5v5M24-2.5v5M-2.5 12h5M-2.5 24h5"
+            />
+            <path class="post" d="M-100 0h64M36 0h64M0 36v64" />
+          </svg>
         </div>
-        <div id="objectives" hidden aria-label="Conquest sector status"></div>
+        <div id="grade" aria-hidden="true"></div>
+        <div id="suppression" aria-hidden="true"></div>
+        <div id="damage"></div>
+        <div id="hurtDir" aria-hidden="true">
+          <svg viewBox="-100 -20 200 40">
+            <path
+              class="edge"
+              d="M-92 16-48-8 0-17 48-8 92 16 46 5 0-3-46 5z"
+            />
+            <path d="M-92 16-48-8 0-17V-3L-46 5z" />
+            <path class="shade" d="M92 16 48-8 0-17V-3L46 5z" />
+          </svg>
+        </div>
+        <div class="hud-corner">
+          <div class="map-plate hud-plate">
+            <div class="map-label">
+              <b id="mapName">Yard 07</b
+              ><span id="modeLabel">Team Deathmatch</span>
+            </div>
+            <canvas id="minimap" aria-hidden="true"></canvas>
+          </div>
+          <div id="stats"></div>
+        </div>
+        <div class="topline">
+          <div class="scoreboard" aria-label="Score">
+            <div class="hud-side cyan-side">
+              <svg class="ico" aria-hidden="true"><use href="#i-cyan" /></svg
+              ><span>Cyan<em>Your team</em></span
+              ><b class="num" id="scoreA" aria-label="Cyan score">0</b>
+            </div>
+            <div class="clock">
+              <strong id="timer" class="num">07:00</strong
+              ><span id="scoreTarget">First to 30</span>
+            </div>
+            <div class="hud-side ember-side">
+              <b class="num" id="scoreB" aria-label="Ember score">0</b
+              ><span>Ember<em>Your team</em></span
+              ><svg class="ico" aria-hidden="true"><use href="#i-ember" /></svg>
+            </div>
+            <div class="limit cyan-side"><i id="limitA"></i></div>
+            <div class="limit ember-side"><i id="limitB"></i></div>
+          </div>
+          <div id="compass" aria-hidden="true">
+            <div id="compassTape"></div>
+            <strong id="heading" class="num">000</strong>
+          </div>
+          <div id="objectives" hidden aria-label="Conquest sector status"></div>
+        </div>
+        <button id="pauseButton" class="hud-button" aria-label="Pause game">
+          <svg class="ico" aria-hidden="true"><use href="#i-pause" /></svg
+          ><span>Pause</span>
+        </button>
         <div id="feed" aria-live="polite"></div>
         <div id="crosshair"><i></i><i></i><i></i><i></i></div>
         <div id="reddot" aria-hidden="true"></div>
         <div id="hitmarker" aria-hidden="true">
           <i></i><i></i><i></i><i></i>
         </div>
-        <div id="suppression" aria-hidden="true"></div>
-        <div id="damage"></div>
-        <div id="hurtDir" aria-hidden="true"><i></i></div>
-        <div id="compass" aria-hidden="true">
-          <div id="compassTape"></div>
-          <strong id="heading" class="num">000</strong>
-        </div>
         <div id="notice" aria-live="polite"></div>
         <div class="bottomline">
-          <div class="health">
-            <span>Health</span
+          <div class="health hud-plate">
+            <div class="health-badge">
+              <svg class="ico" aria-hidden="true"><use href="#i-health" /></svg
+              ><svg class="ico" aria-hidden="true"><use href="#i-alert" /></svg>
+            </div>
+            <span id="healthLabel">Health</span
             ><strong
               ><b id="health" class="num">100</b><small> HP</small></strong
             >
             <div class="health-track"><i id="healthBar"></i></div>
           </div>
           <div id="hint">Mouse aim · Shift then C to slide · Space cancels</div>
-          <div class="ammo">
-            <span id="weaponName">Assault · AR</span
+          <div class="ammo hud-plate">
+            <span id="weaponName">Assault rifle</span
             ><strong
               ><b id="ammo" class="num">30</b
               ><small id="reserve" class="num"> / 120</small></strong
-            ><span id="reloadState"
-              >1 primary · 2 pistol · Q or wheel to swap</span
             >
+            <img id="weaponShape" alt="" />
+            <div class="pips"><i id="ammoBar"></i></div>
+            <span id="reloadState"></span>
           </div>
+          <div id="slots" role="group" aria-label="Carried weapons"></div>
         </div>
-        <div id="stats"></div>
       </div>
       <!-- Independent pointer targets allow movement, aiming, and firing at the same time. -->
       <div id="touch" hidden>
         <div id="lookZone" aria-label="Drag to look"></div>
         <div id="joystick" aria-label="Movement joystick"><i></i></div>
-        <button data-action="fire" id="fire">Fire</button
-        ><button data-action="aim" id="aim" aria-pressed="false">Aim</button
-        ><button data-action="reload" id="reload">Reload</button
-        ><button data-action="jump" id="jump">Jump</button
+        <button data-action="fire" id="fire">
+          <svg class="ico" aria-hidden="true"><use href="#i-round" /></svg
+          ><span>Fire</span></button
+        ><button data-action="aim" id="aim" aria-pressed="false">
+          <svg class="ico" aria-hidden="true"><use href="#i-aim" /></svg
+          ><span>Aim</span></button
+        ><button data-action="reload" id="reload">
+          <svg class="ico" aria-hidden="true"><use href="#i-reload" /></svg
+          ><span>Reload</span></button
+        ><button data-action="jump" id="jump">
+          <svg class="ico" aria-hidden="true"><use href="#i-jump" /></svg
+          ><span>Jump</span></button
         ><button data-action="crouch" id="crouch" aria-pressed="false">
-          Crouch</button
+          <svg class="ico" aria-hidden="true"><use href="#i-crouch" /></svg
+          ><span>Crouch</span></button
         ><button data-action="sprint" id="sprint" aria-pressed="false">
-          Sprint</button
-        ><button data-action="switch" id="switch">Swap</button>
+          <svg class="ico" aria-hidden="true"><use href="#i-sprint" /></svg
+          ><span>Sprint</span></button
+        ><button data-action="switch" id="switch">
+          <svg class="ico" aria-hidden="true"><use href="#i-swap" /></svg
+          ><span>Swap</span>
+        </button>
       </div>
       <!-- Match setup. Gameplay begins only after an explicit Play interaction. -->
       <section id="menu" class="overlay setup">
+        <!-- A still of the selected map behind the whole screen; see src/lobby-scene.js. -->
+        <canvas id="lobbyScene" aria-hidden="true"></canvas>
         <header class="bar">
           <div class="bar-inner">
             <a class="brand" href="./" aria-label="Crosscurrent">
@@ -112,7 +226,7 @@
                 <path d="M3 17 21 7" />
               </svg>
               <span>Crosscurrent</span>
-              <span class="scope" id="arenaEdition">Offline arena</span>
+              <span class="sr-select" id="arenaEdition">Offline arena</span>
             </a>
             <nav aria-label="Main">
               <a href="./arena.html" aria-current="page">Offline</a>
@@ -149,8 +263,7 @@
         </header>
         <div class="setup-page ops-page">
           <div class="ops">
-            <!-- The plate: the operator at full height holding their class weapon, each piece
-                 of kit labelled by a leader line to the control that changes it. -->
+            <!-- The operator at full height in the scene, with the weapon panel beside them. -->
             <section class="plate" aria-labelledby="operatorName">
               <canvas
                 id="operatorStage"
@@ -171,31 +284,9 @@
                 role="tabpanel"
                 aria-labelledby="tab-loadout"
               >
-                <div class="callout callout-row" data-anchor="sight">
-                  <label
-                    ><span
-                      >Sight <small class="callout-tag">cosmetic</small></span
-                    ><select id="optic">
-                      <option value="iron">Factory sights</option>
-                      <option value="reflex">Reflex sight</option>
-                      <option value="scope">Scope</option>
-                    </select></label
-                  >
-                </div>
-                <div class="callout callout-row" data-anchor="finish">
-                  <label
-                    ><span
-                      >Finish <small class="callout-tag">cosmetic</small></span
-                    ><select id="finish">
-                      <option value="graphite">Graphite</option>
-                      <option value="sand">Desert sand</option>
-                      <option value="olive">Olive drab</option>
-                    </select></label
-                  >
-                </div>
-                <div class="callout callout-weapon" data-anchor="weapon">
+                <div class="callout callout-weapon">
                   <label class="weapon-choice"
-                    >Weapon
+                    ><span class="sr-select">Weapon</span>
                     <select
                       id="startingWeapon"
                       aria-describedby="startingWeaponInfo"
@@ -213,12 +304,33 @@
                     aria-live="polite"
                   ></p>
                 </div>
-                <div class="callout" data-anchor="muzzle">
-                  <span class="callout-label">Handling</span>
+                <div class="callout">
+                  <h3 class="sr-select">Weapon ratings</h3>
                   <dl id="weaponRatings" class="ratings"></dl>
                 </div>
-                <div class="callout callout-row" data-anchor="sidearm">
-                  <span class="callout-label">Sidearm</span>
+                <div class="callout callout-pair">
+                  <label
+                    ><span
+                      >Sight <small class="callout-tag">(cosmetic)</small></span
+                    ><select id="optic">
+                      <option value="iron">Factory sights</option>
+                      <option value="reflex">Reflex sight</option>
+                      <option value="scope">Scope</option>
+                    </select></label
+                  >
+                  <label
+                    ><span
+                      >Finish
+                      <small class="callout-tag">(cosmetic)</small></span
+                    ><select id="finish">
+                      <option value="graphite">Graphite</option>
+                      <option value="sand">Desert sand</option>
+                      <option value="olive">Olive drab</option>
+                    </select></label
+                  >
+                </div>
+                <div class="callout callout-row">
+                  <span>Sidearm</span>
                   <b id="sidearmInfo">Pistol · 12 rounds</b>
                 </div>
               </section>
@@ -226,7 +338,7 @@
 
             <!-- Roster: one file tab per operator; the tabs drive the class select. -->
             <aside class="ops-roster" aria-labelledby="roster-title">
-              <h2 id="roster-title">Operators</h2>
+              <h2 id="roster-title" class="sr-select">Operators</h2>
               <div
                 id="operatorList"
                 class="op-list"
@@ -293,49 +405,56 @@
                     Leave room
                   </button>
                 </div>
-                <figure class="map-art">
-                  <svg
-                    id="mapOverview"
-                    viewBox="-26 -21 52 41"
-                    role="img"
-                    aria-label="Yard 07 map"
-                  >
-                    <rect
-                      class="floor"
-                      x="-25"
-                      y="-19"
-                      width="50"
-                      height="38"
-                    />
-                  </svg>
-                  <figcaption>
-                    <span class="north" aria-hidden="true">N</span>
-                    <span id="mapCredit">Yard 07, drawn to scale</span>
-                  </figcaption>
-                </figure>
-                <p class="map-tagline" id="tagline">
-                  Three lanes, ten fighters, one yard
-                </p>
-                <p id="briefDescription" class="body">
-                  A sunlit freight terminal. Take a flank, hold the crossing and
-                  keep your team ahead.
-                </p>
-                <!-- Score and time limits are copied into match rules on start/restart, not mid-match. -->
-                <div class="fields rule-fields">
-                  <label
-                    ><span id="scoreLimitLabel">Score limit</span
-                    ><select id="target">
-                      <option value="15">15 kills</option>
-                      <option value="30" selected>30 kills</option>
-                      <option value="50">50 kills</option>
-                    </select></label
-                  ><label
-                    >Time limit<select id="duration">
-                      <option value="180">3 minutes</option>
-                      <option value="420" selected>7 minutes</option>
-                      <option value="600">10 minutes</option>
-                    </select></label
-                  >
+                <fieldset id="mapPicker" class="map-picker">
+                  <legend class="sr-select">Map</legend>
+                </fieldset>
+                <div class="mission-brief">
+                  <figure class="map-art">
+                    <svg
+                      id="mapOverview"
+                      viewBox="-26 -21 52 41"
+                      role="img"
+                      aria-label="Yard 07 map"
+                    >
+                      <rect
+                        class="floor"
+                        x="-25"
+                        y="-19"
+                        width="50"
+                        height="38"
+                      />
+                    </svg>
+                    <figcaption>
+                      <span class="north" aria-hidden="true">N</span>
+                      <span id="mapCredit">Yard 07, drawn to scale</span>
+                    </figcaption>
+                  </figure>
+                  <div>
+                    <p class="map-tagline" id="tagline">
+                      Three lanes, ten fighters, one yard
+                    </p>
+                    <p id="briefDescription" class="body">
+                      A sunlit freight terminal. Take a flank, hold the crossing
+                      and keep your team ahead.
+                    </p>
+                    <!-- Score and time limits are copied into match rules on start/restart, not mid-match. -->
+                    <div class="fields rule-fields">
+                      <label
+                        ><span id="scoreLimitLabel">Score limit</span
+                        ><select id="target">
+                          <option value="15">15 kills</option>
+                          <option value="30" selected>30 kills</option>
+                          <option value="50">50 kills</option>
+                        </select></label
+                      ><label
+                        >Time limit<select id="duration">
+                          <option value="180">3 minutes</option>
+                          <option value="420" selected>7 minutes</option>
+                          <option value="600">10 minutes</option>
+                        </select></label
+                      >
+                    </div>
+                  </div>
                 </div>
               </section>
 
@@ -348,10 +467,6 @@
               >
                 <!-- Filled by src/settings-panel.js. -->
                 <div id="settingsMount"></div>
-                <figure class="sight-picture" aria-label="Crosshair preview">
-                  <div class="reticle"><i></i><i></i><i></i><i></i></div>
-                  <figcaption>Sight picture</figcaption>
-                </figure>
               </section>
               <button type="button" id="closeDrawer" class="secondary-button">
                 Back to operator
@@ -362,9 +477,9 @@
           <!-- Operation strip: mode, map and bots, the rules, and the one action. -->
           <footer class="deploy-bar">
             <div class="op-title">
-              <h1 class="sr-select">
-                <span id="briefMapName">Yard 07</span> ·
-                <span id="briefMode">Team Deathmatch</span>
+              <h1>
+                <span id="briefMapName">Yard 07</span>
+                <small id="briefMode">Team Deathmatch</small>
               </h1>
               <p class="summary">
                 <span id="status">Preparing the arena…</span>
@@ -486,9 +601,12 @@
       </section>
       <!-- Respawn countdown is separate from pause and menu overlays. -->
       <div id="death" hidden>
-        <p>Back in the fight in</p>
-        <strong id="countdown" class="num">3</strong
-        ><span>Unlimited respawns. Keep pushing.</span>
+        <div class="death-card">
+          <p id="deathBy">You were eliminated</p>
+          <span>Back in the fight in</span>
+          <strong id="countdown" class="num">3</strong>
+          <span id="deathNote">Unlimited respawns</span>
+        </div>
       </div>
       <!-- Touch gameplay pauses in portrait until there is enough horizontal room for controls. -->
       <div id="rotate" class="overlay" hidden>

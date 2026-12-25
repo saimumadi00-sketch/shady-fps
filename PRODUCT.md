@@ -44,7 +44,7 @@ What players should remember about Crosscurrent compared with other browser shoo
 
 - Gameplay and UI captures in `docs/media/`: `gameplay.webp`, `lobby.webp` and `setup.webp` (earlier build, before the operator plate), `tdm.webp`, `conquest.webp`, `mobile.webp`.
 - Weapon tuning tables in `README.md` and `WEAPON_ROLE_DESIGN.md`.
-- Third-party credits in `THIRD_PARTY_NOTICES.md`: Project A2B gun models, recorded weapon sounds, FreeDM MAP01 layout.
+- Third-party credits in `THIRD_PARTY_NOTICES.md`: Project A2B gun models (no longer drawn), recorded weapon sounds, FreeDM MAP01 layout.
 - Absent; never fabricate: player counts, reviews, testimonials, press, rankings, store ratings, or real progression data.
 
 ## Product Principles

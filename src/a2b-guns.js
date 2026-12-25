@@ -1,13 +1,13 @@
-// Project A2B weapon models (see THIRD_PARTY_NOTICES.md) placed in the viewmodel frame, plus
-// everything the rest of the game needs to hold and aim them: the collision shapes the hands
-// are posed against, the sight line used for aiming down sights, and the muzzle position.
+// The gun models (see proc-guns.js) placed in the viewmodel frame, plus everything the rest of
+// the game needs to hold and aim them: the collision shapes the hands are posed against, the
+// sight line used for aiming down sights, and the muzzle position.
 //
-// Pack space: metres, +Y up, +Z toward the muzzle. Viewmodel space: +Y up, -Z toward the
+// Model space: metres, +Y up, +Z toward the muzzle. Viewmodel space: +Y up, -Z toward the
 // muzzle. Every gun is scaled by A2B_SCALE (the same "chunkier than life" factor as the hand
-// rig) and moved so its firing-grip socket sits where the procedural guns' grips sat, which
-// keeps the firing arm and the hip framing where they were tuned.
-import { A2B_MODELS, A2B_QUANTUM } from "./a2b-models.js";
-import { procModel } from "./proc-guns.js";
+// rig) and moved so its firing-grip socket sits at one fixed place, which keeps the firing arm
+// and the hip framing where they were tuned. (The A2B names date from the Project A2B pack
+// whose proportions the first five guns keep.)
+import { procModel, QUANTUM } from "./proc-guns.js";
 
 export const A2B_SCALE = 1.32;
 // Per weapon index: model, hand kind, and the built-in optic (the marksman rifle's scope).
@@ -17,7 +17,7 @@ export const A2B_GUNS = Object.freeze([
   { model: "demo_pistol", kind: "pistol" },
   { model: "br_scar_h", kind: "dmr", optic: "att_lpvo_scope" },
   { model: "lmg_m60", kind: "lmg" },
-  // Code-built guns (proc-guns.js). `optics: false` keeps period guns on their own sights.
+  // `optics: false` keeps period guns on their own sights.
   { model: "proc_ak74", kind: "rifle" },
   { model: "proc_stg44", kind: "rifle", optics: false },
   { model: "proc_garand", kind: "rifle", optics: false },
@@ -32,46 +32,29 @@ export const A2B_GUNS = Object.freeze([
 const OPTICS = { reflex: "att_red_dot_t2", scope: "att_acog_scope" };
 // Firing-grip socket targets: the palm centre on the procedural rifle and pistol grips.
 const GRIP_AT = { rifle: [0, -0.105, 0.131], pistol: [0, -0.045, 0.106] };
-// Pack parts that the reload animation moves, by the names it animates.
+// Model parts that the reload animation moves, by the names it animates.
 const ROLES = {
   magazine: "magazine",
   slide: "slide",
   charging_handle: "bolt",
   feed_cover: "cover",
 };
-// Body parts that take the cosmetic finish; metal parts keep their own colour.
+// Body parts whose neutral planes take the cosmetic finish; see `finished`.
 const FURNITURE =
   /^(handguard|buttstock|stock|pistol_grip|upper_receiver|lower_receiver|receiver|frame|feed_cover)$/;
 
-const decoded = new Map();
-// Unpack a generated model once: positions in metres, indices, and colours per triangle.
-function decode(name) {
-  if (decoded.has(name)) return decoded.get(name);
-  const built = procModel(name);
-  if (built) {
-    decoded.set(name, built);
-    return built;
-  }
-  const m = A2B_MODELS[name],
-    bytes = Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)),
-    pos = new Int16Array(bytes.buffer, 0, m.vertices * 3),
-    idx = new Uint16Array(bytes.buffer, m.vertices * 6, m.triangles * 3),
-    col = bytes.subarray(m.vertices * 6 + m.triangles * 6);
-  const parts = m.parts.map(([name, v0, vn, t0, tn]) => ({
-    name,
-    v0,
-    vn,
-    t0,
-    tn,
-  }));
-  const out = { pos, idx, col, parts, sockets: m.sockets };
-  decoded.set(name, out);
-  return out;
+// A plane's colour under a cosmetic finish: the blue-grey planes take the tint, keeping their
+// relative shading. Warm materials, paler steel and the near-black slots stay as they are.
+function finished(c, tint) {
+  const lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  if (c[2] < c[0] * 1.25 || lum < 0.1) return c;
+  const s = Math.min(1.5, lum / 0.36);
+  return tint.map((n) => Math.min(1, n * s));
 }
 
-// Pack metres to viewmodel units for one gun.
+// Model metres to viewmodel units for one gun.
 function placer(gun) {
-  const { sockets } = decode(gun.model),
+  const { sockets } = procModel(gun.model),
     g = sockets.grip_r,
     at = GRIP_AT[gun.kind === "pistol" ? "pistol" : "rifle"],
     k = A2B_SCALE;
@@ -82,13 +65,54 @@ function placer(gun) {
   ];
 }
 const vertex = (m, i) => [
-  m.pos[i * 3] * A2B_QUANTUM,
-  m.pos[i * 3 + 1] * A2B_QUANTUM,
-  m.pos[i * 3 + 2] * A2B_QUANTUM,
+  m.pos[i * 3] * QUANTUM,
+  m.pos[i * 3 + 1] * QUANTUM,
+  m.pos[i * 3 + 2] * QUANTUM,
 ];
 
 // How far behind the firing grip a held long gun is drawn, in viewmodel units.
 const STOCK_IN_VIEW = 0.2;
+// How far behind the sight an aimed gun is closed off: inside EYE_RELIEF less the near plane.
+const SECTION_BEHIND_SIGHT = 0.115;
+// Emit the part of a solid ahead of the plane z = \`limit\`, and a flat cap over the cut.
+function sever(faces, limit, tri) {
+  const rim = [];
+  for (const [a, b, c, color] of faces) {
+    const kept = [];
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      if (p[2] <= limit) kept.push(p);
+      if (p[2] <= limit === q[2] <= limit) continue;
+      const f = (limit - p[2]) / (q[2] - p[2]),
+        at = p.map((n, k) => n + (q[k] - n) * f);
+      kept.push(at);
+      rim.push([at, color]);
+    }
+    for (let i = 1; i < kept.length - 1; i++)
+      tri(kept[0], kept[i], kept[i + 1], color);
+  }
+  // Each cut face left one edge of the rim, and a solid's section is convex, so a fan from its
+  // middle covers it. The cap takes the darkest of the solid's planes.
+  if (rim.length < 6) return;
+  const middle = [0, 1, 2].map(
+      (k) => rim.reduce((n, [p]) => n + p[k], 0) / rim.length,
+    ),
+    dark = rim
+      .map(([, c]) => c)
+      .reduce((a, b) => (a[1] + a[2] < b[1] + b[2] ? a : b));
+  for (let i = 0; i < rim.length; i += 2) {
+    let a = rim[i][0],
+      b = rim[i + 1][0];
+    const turn =
+      (a[0] - middle[0]) * (b[1] - middle[1]) -
+      (a[1] - middle[1]) * (b[0] - middle[0]);
+    if (turn < 0) [a, b] = [b, a];
+    tri(middle, a, b, dark);
+  }
+}
 // The optic fitted for a cosmetic choice, or null for iron sights. Pistols take none.
 function opticFor(index, optic) {
   const gun = A2B_GUNS[index];
@@ -99,9 +123,9 @@ function opticFor(index, optic) {
 
 // Emit a gun's triangles through `tri(a, b, c, colour)`, with animated components wrapped in
 // `part(name, fn)` so they occupy contiguous ranges. Returns metadata for posing and effects.
-// `aimed` drops every triangle entirely behind the rear sight: aiming down sights puts the
-// eye just above the stock of these slim guns, where it would fill the bottom of the view.
-// `held` (first person) also drops the rear of the stock, which would otherwise reach back
+// `aimed` drops every solid entirely behind the rear sight: aiming down sights puts the eye
+// just above the stock of these slim guns, where it would fill the bottom of the view.
+// `held` (first person) also drops the butt of the stock, which would otherwise reach back
 // past the camera and fill the corner of the view.
 export function emitA2B(
   index,
@@ -114,7 +138,7 @@ export function emitA2B(
 ) {
   const gun = A2B_GUNS[index],
     place = placer(gun),
-    m = decode(gun.model),
+    m = procModel(gun.model),
     mount = opticFor(index, optic);
   const tint = finish && finish.tint,
     cut = Math.min(
@@ -123,28 +147,38 @@ export function emitA2B(
         ? GRIP_AT.rifle[2] + STOCK_IN_VIEW
         : Infinity,
     );
+  // Where the sight sits far forward the receiver runs on past the eye: close it off just
+  // ahead of the near plane, which would otherwise slice it open.
+  const section = aimed
+    ? describe(index, optic).aim[2] + SECTION_BEHIND_SIGHT
+    : Infinity;
   const emitPart = (model, p, offset = [0, 0, 0]) => {
-    for (let t = p.t0; t < p.t0 + p.tn; t++) {
-      const v = [0, 1, 2].map((j) =>
-        place(vertex(model, model.idx[t * 3 + j]).map((n, i) => n + offset[i])),
-      );
-      if (v[0][2] > cut && v[1][2] > cut && v[2][2] > cut) continue;
-      let c = [0, 1, 2].map((j) => model.col[t * 3 + j] / 255);
-      // Dark body surfaces take the finish colour, keeping their relative shading.
-      if (tint && FURNITURE.test(p.name)) {
-        const lum = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-        if (lum < 0.32) {
-          const s = Math.min(1.7, Math.max(0.55, lum / 0.12));
-          c = tint.map((n) => Math.min(1, n * s));
-        }
+    for (const { t0, tn } of model.solids) {
+      if (t0 < p.t0 || t0 >= p.t0 + p.tn) continue;
+      const faces = [];
+      let front = Infinity,
+        back = -Infinity;
+      for (let t = t0; t < t0 + tn; t++) {
+        const v = [0, 1, 2].map((j) =>
+          place(
+            vertex(model, model.idx[t * 3 + j]).map((n, i) => n + offset[i]),
+          ),
+        );
+        front = Math.min(front, v[0][2], v[1][2], v[2][2]);
+        back = Math.max(back, v[0][2], v[1][2], v[2][2]);
+        let c = [0, 1, 2].map((j) => model.col[t * 3 + j] / 255);
+        if (tint && FURNITURE.test(p.name)) c = finished(c, tint);
+        faces.push([...v, c]);
       }
-      tri(v[0], v[1], v[2], c);
+      if (front > cut) continue;
+      if (back > section) sever(faces, section, tri);
+      else for (const face of faces) tri(...face);
     }
   };
   // The optic rides the top rail; on the LMG that rail is on the feed cover, so it opens with it.
   const emitOptic = () => {
     if (!mount) return;
-    const o = decode(mount);
+    const o = procModel(mount);
     for (const p of o.parts) emitPart(o, p, m.sockets.rail_top);
   };
   const roles = new Map();
@@ -168,10 +202,12 @@ export function emitA2B(
 export function describe(index, optic) {
   const gun = A2B_GUNS[index],
     place = placer(gun),
-    m = decode(gun.model),
+    m = procModel(gun.model),
     mount = opticFor(index, optic);
   const aim = mount
-    ? place(decode(mount).sockets.aim.map((n, i) => n + m.sockets.rail_top[i]))
+    ? place(
+        procModel(mount).sockets.aim.map((n, i) => n + m.sockets.rail_top[i]),
+      )
     : place(m.sockets.aim);
   const result = {
     aim,
@@ -228,7 +264,8 @@ function column(pts) {
   }
   const angle = 0.5 * Math.atan2(2 * yz, yy - zz);
   let d = [Math.cos(angle), Math.sin(angle)];
-  if (d[0] > 0) d = [-d[0], -d[1]]; // point downward
+  // Point downward; a level column (a flush rifle magazine) points to the rear.
+  if (d[0] > 1e-6 || (d[0] > -1e-6 && d[1] < 0)) d = [-d[0], -d[1]];
   const e = [-d[1], d[0]];
   let t0 = Infinity,
     t1 = -Infinity,
@@ -289,12 +326,26 @@ function slices(m, p, place) {
   return boxes;
 }
 
+// Where the support hand holds a long gun: the handguard part, or (on the SCAR, which has none)
+// the receiver around the support socket.
+function handguardBounds(m, place) {
+  const own = m.parts.filter((p) => p.name === "handguard");
+  if (own.length) return bounds(m, own, place);
+  const [, y, z] = m.sockets.grip_l;
+  return bounds(
+    m,
+    m.parts.filter((p) => p.name === "upper_receiver"),
+    place,
+    (v) => Math.abs(v[2] - z) < 0.1 && v[1] < y + 0.05,
+  );
+}
+
 // Collision shapes for the hand solver (see shapeHelpers in viewmodel-hands.js), measured
 // from the model. `helpers` supplies that module's box builders.
 export function a2bShapes(index, { aabb, slab }) {
   const gun = A2B_GUNS[index],
     place = placer(gun),
-    m = decode(gun.model),
+    m = procModel(gun.model),
     s = m.sockets,
     pistol = gun.kind === "pistol";
   const named = (re) => m.parts.filter((p) => re.test(p.name));
@@ -375,13 +426,19 @@ export function a2bShapes(index, { aabb, slab }) {
     );
   // Magazine: a leaning slab for box magazines, a plain box for the LMG's ammo can.
   const magParts = named(/^magazine$/),
-    mc = column(points(m, magParts, place)),
     mb = bounds(m, magParts, place),
+    mc = column(points(m, magParts, place)),
     magBox =
       gun.kind === "lmg"
         ? box(mb)
         : slab(mc.top, mc.bottom, [1, 0, 0], mc.hw, mc.hd);
   const mag = { box: magBox, top: mc.top, bottom: mc.bottom, hw: mc.hw };
+  // A can or drum is as long as it is tall, so it has no long axis to find: it hangs upright.
+  if (gun.kind === "lmg") {
+    const z = (mb.min[2] + mb.max[2]) / 2;
+    mag.top = [0, mb.max[1], z];
+    mag.bottom = [0, mb.min[1], z];
+  }
   const body = [
     ...m.parts
       .filter(
@@ -417,16 +474,7 @@ export function a2bShapes(index, { aabb, slab }) {
       thumb: [0, grip.bottom[1] - 0.07, grip.bottom[2] + 0.02],
     };
   if (!pistol) {
-    // Handguard: the handguard part, or (on the SCAR) the receiver around the support socket.
-    const zl = s.grip_l[2];
-    const hgBounds = named(/^handguard$/).length
-      ? bounds(m, named(/^handguard$/), place)
-      : bounds(
-          m,
-          named(/^upper_receiver$/),
-          place,
-          (v) => Math.abs(v[2] - zl) < 0.1 && v[1] < s.grip_l[1] + 0.05,
-        );
+    const hgBounds = handguardBounds(m, place);
     const hw = Math.max(Math.abs(hgBounds.min[0]), Math.abs(hgBounds.max[0]));
     shapes.handguard = {
       box: box(hgBounds),
@@ -440,70 +488,69 @@ export function a2bShapes(index, { aabb, slab }) {
   return shapes;
 }
 
-// A gun reduced to one box per part, for soldiers seen in a match (the renderer draws
-// characters as instanced boxes). Coordinates are in the character's gun frame: x right,
-// y up, z toward the stock, origin at the middle of the gun, at THIRD_PERSON_SCALE.
+// A gun reduced to a dozen boxes and cylinders, for soldiers seen in a match (the renderer
+// draws characters as instanced shapes). Coordinates are in the character's gun frame: x right,
+// y up, z toward the stock, origin at the middle of the gun, at THIRD_PERSON_SCALE. A block's
+// optional `shape` names one of shapes.js and `pitch` turns it about x (radians).
 // Also returns where the hands go and how far the butt sits behind the origin.
 const THIRD_PERSON_SCALE = 0.8,
+  MAX_BLOCKS = 14,
   blocks = new Map();
 export function gunBlocks(index) {
   if (blocks.has(index)) return blocks.get(index);
   const gun = A2B_GUNS[index] || A2B_GUNS[0],
     place = placer(gun),
-    m = decode(gun.model),
+    m = procModel(gun.model),
     pistol = gun.kind === "pistol";
   const raw = [];
-  const add = (model, p, offset) => {
-    const b = bounds(model, [p], (v) =>
-      place(v.map((n, i) => n + (offset ? offset[i] : 0))),
-    );
-    if (!(b.min[0] <= b.max[0])) return;
-    let r = 0,
-      g = 0,
-      bl = 0;
-    for (let t = p.t0; t < p.t0 + p.tn; t++) {
-      r += model.col[t * 3];
-      g += model.col[t * 3 + 1];
-      bl += model.col[t * 3 + 2];
+  const add = (model, offset) => {
+    for (const { part, block } of model.solids) {
+      if (!block || /^trigger/.test(part)) continue;
+      // Model space to viewmodel space turns the shape half round, so its lean stays the same
+      // sign: positive tips the top toward the stock.
+      raw.push({
+        ...block,
+        c: place(block.c.map((n, i) => n + (offset ? offset[i] : 0))),
+        s: block.s.map((n) => n * A2B_SCALE),
+      });
     }
-    const k = 1 / (255 * Math.max(1, p.tn));
-    raw.push({ ...b, color: [r * k, g * k, bl * k] });
   };
-  for (const p of m.parts) if (p.name !== "trigger") add(m, p);
-  if (gun.optic) {
-    const o = decode(gun.optic);
-    for (const p of o.parts) add(o, p, m.sockets.rail_top);
-  }
-  const min = [Infinity, Infinity, Infinity],
-    max = [-Infinity, -Infinity, -Infinity];
-  for (const b of raw)
-    for (let k = 0; k < 3; k++) {
-      min[k] = Math.min(min[k], b.min[k]);
-      max[k] = Math.max(max[k], b.max[k]);
-    }
+  add(m);
+  if (gun.optic) add(procModel(gun.optic), m.sockets.rail_top);
+  const { min, max } = bounds(m, m.parts, place);
   const centre = min.map((v, k) => (v + max[k]) / 2),
     S = THIRD_PERSON_SCALE,
     local = (p) => p.map((v, k) => (v - centre[k]) * S);
   const list = raw
-    .map((b) => ({
-      c: local(b.min.map((v, k) => (v + b.max[k]) / 2)),
+    .filter((b) => Math.max(...b.s) * S > 0.035)
+    .map(({ c, s, lean, shape, color }) => ({
+      c: local(c),
       // Never thinner than 2 cm, so sights and rods do not vanish at range.
-      s: b.min.map((v, k) => Math.max(0.02, (b.max[k] - v) * S)),
-      color: b.color,
+      s: s.map((v) => Math.max(0.02, v * S)),
+      color,
+      shape,
+      pitch: lean,
     }))
-    .filter((b) => Math.max(...b.s) > 0.035)
-    .sort((a, b) => b.s[0] * b.s[1] * b.s[2] - a.s[0] * a.s[1] * a.s[2])
-    .slice(0, 16);
-  const named = (re) => m.parts.filter((p) => re.test(p.name)),
-    gripBox = bounds(m, named(pistol ? /^frame$/ : /^pistol_grip$/), place),
-    grip = local(gripBox.min.map((v, k) => (v + gripBox.max[k]) / 2));
-  let support;
-  if (pistol) support = [grip[0], grip[1] - 0.03, grip[2] - 0.02];
-  else {
-    const hg = named(/^handguard$/).length
-      ? bounds(m, named(/^handguard$/), place)
-      : gripBox;
-    support = local([0, hg.min[1] - 0.02, place(m.sockets.grip_l)[2]]);
+    // The largest from the side win: that is the view a gun is recognised in.
+    .sort((a, b) => b.s[1] * b.s[2] - a.s[1] * a.s[2])
+    .slice(0, MAX_BLOCKS);
+  let grip, support;
+  if (pistol) {
+    // The frame runs the length of the gun; its `grip_l` socket is mid-grip.
+    grip = local(place(m.sockets.grip_l));
+    support = [grip[0], grip[1] - 0.03, grip[2] - 0.02];
+  } else {
+    const b = bounds(
+      m,
+      m.parts.filter((p) => p.name === "pistol_grip"),
+      place,
+    );
+    grip = local(b.min.map((v, k) => (v + b.max[k]) / 2));
+    support = local([
+      0,
+      handguardBounds(m, place).min[1] - 0.02,
+      place(m.sockets.grip_l)[2],
+    ]);
   }
   const result = {
     blocks: list,

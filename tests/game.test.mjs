@@ -6,7 +6,7 @@ import { MatchManager, TDM_RULES } from "../src/match.js";
 import { Arena, NavigationSystem } from "../src/world.js";
 import { WEAPONS, EffectPool } from "../src/weapons.js";
 import { rayBox } from "../src/math.js";
-import { QualityManager } from "../src/settings.js";
+import { QualityManager, frameDue } from "../src/settings.js";
 import { CLASS_IDS, LOADOUTS, classForWeapon, kitOf } from "../src/loadouts.js";
 // Reset a seeded simulation and lightweight input adapter for each independent rule test.
 function setup() {
@@ -281,6 +281,33 @@ test("sustained slow frames reduce only rendering quality", () => {
   const scale = q.scale;
   for (let i = 0; i < 200; i++) q.update(1 / 20);
   assert.equal(q.scale, scale);
+});
+
+// The phone frame limit must not read as slowness, and must pace evenly on common displays.
+test("the 30 fps limit keeps resolution and paces every display evenly", () => {
+  const settings = {
+      values: { quality: "low", autoQuality: true, limitFps: true },
+    },
+    q = new QualityManager(settings);
+  for (let i = 0; i < 400; i++) q.update(1 / 30);
+  assert.equal(q.scale, 0.65);
+  assert.equal(q.lite, true);
+  for (let i = 0; i < 200; i++) q.update(1 / 20);
+  assert.ok(q.scale < 0.65);
+  for (let i = 0; i < 2000; i++) q.update(1 / 30);
+  assert.ok(Math.abs(q.scale - 0.65) < 1e-9);
+  for (const hz of [60, 90, 120, 144]) {
+    let last = 0,
+      drawn = 0;
+    for (let i = 1; i <= hz * 10; i++) {
+      const now = (i * 1000) / hz;
+      if (!frameDue(now - last, true)) continue;
+      last = now;
+      drawn++;
+    }
+    assert.ok(drawn >= 280 && drawn <= 300, `${hz} Hz drew ${drawn / 10} fps`);
+  }
+  assert.ok(frameDue(1, false));
 });
 
 // Camera rotation must remain independent of movement, with reduced sensitivity while aiming.

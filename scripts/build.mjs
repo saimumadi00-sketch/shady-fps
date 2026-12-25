@@ -19,11 +19,13 @@ await build({
   legalComments: "none",
 });
 // Minify CSS separately from the bundled JavaScript entry point.
-const css = await transform(await readFile("style.css", "utf8"), {
-  loader: "css",
-  minify: true,
-});
-await writeFile("dist/style.css", css.code);
+for (const file of ["style.css", "hud.css"]) {
+  const css = await transform(await readFile(file, "utf8"), {
+    loader: "css",
+    minify: true,
+  });
+  await writeFile("dist/" + file, css.code);
+}
 // Point production HTML at the bundle while preserving relative subdirectory-safe URLs.
 const html = (await readFile("arena.html", "utf8")).replace(
   "./src/main.js",
@@ -46,6 +48,7 @@ const files = [
   "arena.html",
   "game.js",
   "style.css",
+  "hud.css",
   "assets/yard-map.svg",
   "assets/fonts/inter-latin.woff2",
   "assets/fonts/barlow-latin-400-normal.woff2",

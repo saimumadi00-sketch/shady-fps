@@ -209,3 +209,38 @@ test("crouching tucks the gun and stance changes dip it", async () => {
   const aimedCrouch = viewmodelPose(actor, 0, 1, rest, 0.16, null, m);
   assert.ok(Math.abs(aimedCrouch.y - aimedStand.y) < 0.002);
 });
+
+test("every gun stays within its budgets and is held where its blocks are", async () => {
+  const { A2B_GUNS, gunBlocks, describe } = await import("../src/a2b-guns.js"),
+    { weaponMesh } = await import("../src/weapon-models.js"),
+    { SHAPES } = await import("../src/shapes.js");
+  A2B_GUNS.forEach((gun, i) => {
+    for (const optic of ["iron", "reflex", "scope"]) {
+      const aimed = [false, true].map((aim) =>
+        weaponMesh(i, "sand", optic, false, false, "assault", 0, aim),
+      );
+      assert.ok(aimed[0].length / 27 <= 5000, gun.model + " triangles");
+      // Sights up, nothing reaches back to the near plane, which would slice it open.
+      const { aim } = describe(i, optic);
+      for (let k = 0; k < aimed[1].length; k += 9)
+        assert.ok(aimed[1][k + 2] < aim[2] + 0.12, gun.model + " " + optic);
+    }
+    const { blocks, holds } = gunBlocks(i);
+    assert.ok(blocks.length <= 14 && blocks.every((b) => SHAPES[b.shape]));
+    for (const [name, p] of Object.entries(holds)) {
+      const gap = Math.min(
+        ...blocks.map(({ c, s, pitch }) => {
+          const [x, y, z] = p.map((v, k) => v - c[k]),
+            cos = Math.cos(pitch),
+            sin = Math.sin(pitch);
+          return Math.hypot(
+            ...[x, y * cos + z * sin, z * cos - y * sin].map((v, k) =>
+              Math.max(0, Math.abs(v) - s[k] / 2),
+            ),
+          );
+        }),
+      );
+      assert.ok(gap < 0.03, `${gun.model} ${name} hold is ${gap} from the gun`);
+    }
+  });
+});

@@ -51,6 +51,10 @@ for (const [label, kind, solve] of CASES)
       Math.hypot(index[0] - trigger[0], index[2] - trigger[2] + 0.012) < 0.03,
       `${kind} index reaches the trigger`,
     );
+    // The pad sits at the blade itself, inside the guard, not only beside it.
+    const blade = [0, trigger[1], trigger[2] - shapes.trigger.half[2]];
+    const off = Math.hypot(...index.map((v, i) => v - blade[i]));
+    assert.ok(off < 0.025, `${kind} index pad ${off} from the trigger blade`);
     // Support and magazine grips: at least three fingertips in contact.
     for (const [name, pose, field] of [
       ["support", support, kind === "pistol" ? null : sdf],
@@ -79,8 +83,29 @@ test("every class builds every weapon with hands, and reload poses share topolog
       const mesh = weaponMesh(weapon, "graphite", "iron", false, true, classId);
       const support = mesh.parts.find((p) => p.name === "support");
       assert.equal(mesh.supportAlt.length, support.end - support.start);
+      // The arm is the tail of the support part, and both arms stay cheap to draw.
+      const grip = mesh.parts.find((p) => p.name === "grip"),
+        forearm = mesh.parts.find((p) => p.name === "forearm");
+      assert.ok(forearm.start > support.start && forearm.end === support.end);
+      const triangles =
+        (support.end - support.start + grip.end - grip.start) / 27;
+      assert.ok(triangles <= 2500, `${triangles} triangles`);
       assert.ok(mesh.every(Number.isFinite), `${classId} ${weapon}`);
     }
+});
+
+test("a pistol's support fingers close over the firing hand", () => {
+  const { firing, support } = solveHands("pistol", a2bShapes(2, shapeHelpers));
+  const joints = firing.fingers.flatMap(({ pts }) => pts);
+  for (const { finger, pts } of support.fingers.slice(0, 3)) {
+    const near = Math.min(
+      ...joints.map((q) => Math.hypot(...q.map((v, i) => v - pts[2][i]))),
+    );
+    assert.ok(
+      near < finger.r * 5,
+      `support finger ${near} from the firing hand`,
+    );
+  }
 });
 
 test("A2B guns: sight line above the grip, muzzle forward, optics raise the sight", () => {

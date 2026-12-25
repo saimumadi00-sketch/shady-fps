@@ -25,7 +25,8 @@ for (let weapon = 0; weapon < WEAPONS.length; weapon++)
       let most = 0;
       for (let t = 0; t <= 1; t += 0.01) {
         actor.reloadEmpty = empty;
-        actor.reload = WEAPONS[weapon][empty ? "reloadEmpty" : "reload"] * (1 - t) || 1e-6;
+        actor.reload =
+          WEAPONS[weapon][empty ? "reloadEmpty" : "reload"] * (1 - t) || 1e-6;
         const p = reloadPose(actor);
         most = Math.max(most, p.bolt, p.slide);
       }
@@ -116,8 +117,14 @@ for (let weapon = 0; weapon < WEAPONS.length; weapon++)
       assert.ok(lowest < -0.4, `magazine goes below the frame (${lowest})`);
       assert.ok(mostRoll > 0.15, "the gun cants toward the eye");
       const end = at(weapon, 0.999, empty);
-      assert.ok(Math.abs(end.magOffset[1]) < 1e-6 && Math.abs(end.magPitch) < 1e-6, "magazine seated");
-      assert.ok(Math.abs(end.roll) < 0.01 && end.hand < 0.01, "gun and hand back at rest");
+      assert.ok(
+        Math.abs(end.magOffset[1]) < 1e-6 && Math.abs(end.magPitch) < 1e-6,
+        "magazine seated",
+      );
+      assert.ok(
+        Math.abs(end.roll) < 0.01 && end.hand < 0.01,
+        "gun and hand back at rest",
+      );
     });
 
 test("an empty magazine falls under gravity", () => {
@@ -141,10 +148,49 @@ for (let weapon = 0; weapon < WEAPONS.length; weapon++)
           Math.hypot(...p.handOffset.map((v, i) => v - prev.handOffset[i])),
           Math.abs(p.roll - prev.roll),
           Math.abs(p.hand - prev.hand),
-          ...["x", "y", "z", "yaw", "pitch"].map((k) => Math.abs(p.gun[k] - prev.gun[k])),
+          ...["x", "y", "z", "yaw", "pitch"].map((k) =>
+            Math.abs(p.gun[k] - prev.gun[k]),
+          ),
         );
-        assert.ok(jump / dt < 10, `weapon ${weapon} ${empty} t=${t.toFixed(3)} speed ${jump / dt}`);
+        assert.ok(
+          jump / dt < 10,
+          `weapon ${weapon} ${empty} t=${t.toFixed(3)} speed ${jump / dt}`,
+        );
         prev = p;
       }
+    }
+  });
+
+// The drawn support hand itself: it keeps its shape as it turns between grips (a plain vertex
+// blend would flatten it) and never pops, whatever the pose does.
+for (let weapon = 0; weapon < WEAPONS.length; weapon++)
+  test(`reload ${weapon}: the support hand stays rigid and moves without pops`, () => {
+    const base = weaponMesh(weapon, "graphite", "iron", false, true),
+      out = new Float32Array(base.length),
+      { start } = base.parts.find((p) => p.name === "support"),
+      corner = (data, i) => [0, 1, 2].map((k) => data[start + i * 9 + k]),
+      dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])),
+      width = dist(corner(base, 0), corner(base, 1));
+    for (const empty of [false, true]) {
+      const step = 0.004,
+        dt = step * WEAPONS[weapon][empty ? "reloadEmpty" : "reload"];
+      let prev = corner(base, 0);
+      for (let t = step; t < 1; t += step) {
+        animateWeapon(base, out, at(weapon, t, empty));
+        const now = corner(out, 0);
+        assert.ok(
+          Math.abs(dist(now, corner(out, 1)) - width) < 1e-3,
+          `palm width at ${t}`,
+        );
+        assert.ok(
+          dist(now, prev) / dt < 9,
+          `hand speed ${dist(now, prev) / dt} at ${t}`,
+        );
+        prev = now;
+      }
+      assert.ok(
+        dist(prev, corner(base, 0)) < 0.01,
+        "hand ends back on the gun",
+      );
     }
   });

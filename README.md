@@ -1,6 +1,6 @@
 # Crosscurrent — Yard 07
 
-A browser FPS with an operator-select front end, offline 5v5 against bots, and private server-authoritative multiplayer. Everything is bundled locally: no account or remote asset download is required. Characters are procedural soldier models at human proportions, with kit that differs by class and team tape on the arms and headgear. First-person weapons are low-poly models from the free [Project A2B](https://projecta2b.itch.io/low-poly-3d-gun-pack-pre-release) pack; gun and reload sounds are recordings credited in `THIRD_PARTY_NOTICES.md`.
+A browser FPS with an operator-select front end, offline 5v5 against bots, and private server-authoritative multiplayer. Everything is bundled locally: no account or remote asset download is required. Characters are procedural soldier models at human proportions, with kit that differs by class and team tape on the arms and headgear. Weapons are low-poly models built in code; gun and reload sounds are recordings credited in `THIRD_PARTY_NOTICES.md`.
 
 ## Demo
 
@@ -90,7 +90,7 @@ Each class picks from modern and WW2 guns. Every gun inherits its archetype's ha
 | Support | M249 SAW | Modern | 24 → 16 | 800 | 100 | Takes optics |
 | Support | MG 42 | WW2 | 23 → 16 | 1100 | 50 | Fastest fire in the game, short belt, iron sights |
 
-The five baseline guns and the pistol use Project A2B models. The other ten are low-poly models built in code (`src/proc-guns.js`), and the same parts are what other soldiers are seen carrying. They reuse the baseline recordings at a shifted pitch.
+All guns and optics are low-poly models built in code (`src/proc-guns.js`), and other soldiers carry simplified versions of the same guns. The ten guns beyond the baseline five and the pistol reuse the baseline recordings at a shifted pitch.
 
 Archetype tuning follows [WEAPON_ROLE_DESIGN.md](WEAPON_ROLE_DESIGN.md):
 
@@ -120,7 +120,7 @@ Finishes and optics are cosmetic.
 
 **Viewmodel:** the gun and hands render with their own 58° field of view (42° when aiming, 46° for the pistol), held close on the right with the stock off screen. Aiming brings the rear sight 0.2 units from the eye, and the support hand, hidden under the rifle, is not drawn. The reflex sight's dot is a HUD element fixed on the point of aim, lit once the sight is nearly up. First-person gloves and sleeves use field colours; the bright class palette stays on third-person models.
 
-The HUD carries a heading tape above the hint line (north is the map's -Z; Conquest sectors ride on it at their bearing).
+The HUD carries a heading tape under the scoreboard (north is the map's -Z; Conquest sectors ride on it at their bearing). The minimap (`src/minimap.js`) shows teammates and sectors; an enemy appears only while on screen with a clear line of sight, or for one second at the spot of a gunshot within hearing range.
 
 ## Private multiplayer
 
@@ -186,8 +186,11 @@ To deploy statically, upload the contents of `dist/`. Serve `sw.js` and `index.h
 | `src/bots.js` | Staggered perception, navigation, ADS, line-of-sight firing, cover retreat |
 | `src/world.js` | Map geometry, collision, line of sight, navigation graph, sector spawn points |
 | `src/maps/tdm-maps.js` | Team Deathmatch map registry: point-symmetric box layouts, spawns, setup-screen overview |
+| `src/maps/dhaka*.js`, `build.js` | Old Dhaka split into layout, buildings, street props and skyline over fixed collision boxes; shared map helpers |
+| `src/shapes.js` | Unit low-poly shapes (bevel, cylinder, dome, gable and more) that the renderer instances in place of plain boxes |
 | `src/network.js` | Multiplayer client: input stream, local view angles, recoil prediction |
 | `server/` | HTTP room service and streaming transport |
+| `src/hud.js`, `src/minimap.js`, `hud.css` | In-match HUD, minimap and touch controls |
 | `src/main.js` | Arena bootstrap, menus, fixed 60 Hz loop |
 | `src/operator-select.js`, `src/operator-render.js` | Front end: operator plate, kit call-outs, roster tabs, drawer |
 | `src/renderer.js`, `characters.js`, `weapon-models.js`, `combat-fx.js` | Rendering only; never decides hits |

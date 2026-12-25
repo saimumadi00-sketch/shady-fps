@@ -76,4 +76,5 @@ Assault rifle, SMG, pistol, marksman rifle and LMG models, and the red-dot, ACOG
 optics: Project A2B pre-release v1 (https://projecta2b.itch.io/low-poly-3d-gun-pack-pre-release),
 first-party assets "100% free to use for personal and commercial projects", including
 distribution within games, with no attribution required. Converted by scripts/import-a2b.mjs
-into src/a2b-models.js (geometry plus colours baked from the texture atlases).
+into src/a2b-models.js (geometry plus colours baked from the texture atlases). The game now draws its
+own code-built models instead; the converted file stays in the source tree but is not in the build.

@@ -51,7 +51,10 @@ const REST = {
   gun: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 },
   hand: 0,
   handOffset: ZERO,
+  handPitch: 0,
+  // How far the hand has gone to the action, and which: 0 feed cover, 1 charging handle.
   reach: 0,
+  reachTo: 1,
   magOffset: ZERO,
   magPitch: 0,
   bolt: 0,
@@ -79,8 +82,10 @@ function rifle(t, empty, seconds, w) {
     ? key(t, [
         [0.04, 0],
         [0.16, 1],
-        [0.62, 1],
-        [0.72, 0],
+        // From the seated magazine the hand goes straight to the charging handle, and only
+        // then back to the handguard.
+        [0.72, 1],
+        [0.83, 0],
       ])
     : key(t, [
         [0.06, 0],
@@ -107,24 +112,24 @@ function rifle(t, empty, seconds, w) {
         [0.61, lip],
         [seat, ZERO],
       ]);
-  let magOffset, magPitch;
+  // The hand rocks with the magazine it carries, but not with one that is falling free.
+  const handPitch = key(t, [
+    [out, 0],
+    [0.24, empty ? 0 : rock * 0.5],
+    [0.36, empty ? 0 : rock],
+    [0.46, rock],
+    [0.56, rock * 1.2],
+    [empty ? 0.57 : 0.61, rock * 0.8],
+    [seat, 0],
+  ]);
+  let magOffset,
+    magPitch = handPitch;
   if (empty && t > out && t < 0.38) {
     // Released magazine falls free: real gravity over real seconds, tumbling slightly.
     const s = (t - out) * seconds;
     magOffset = [-0.04 * s, -4.9 * s * s, 0.05 * s];
     magPitch = 1.6 * s;
-  } else {
-    magOffset = t > out && t < seat + 0.02 ? handOffset : ZERO;
-    magPitch = key(t, [
-      [out, 0],
-      [0.24, empty ? 0 : rock * 0.5],
-      [0.36, empty ? 0 : rock],
-      [0.46, rock],
-      [0.56, rock * 1.2],
-      [empty ? 0.57 : 0.61, rock * 0.8],
-      [seat, 0],
-    ]);
-  }
+  } else magOffset = t > out && t < seat + 0.02 ? handOffset : ZERO;
   // The seating punch drives hand, magazine and gun up together for an instant.
   const punch = bump(t, seat, 0.05);
   magOffset = add3(magOffset, [0, 0.012, 0], punch);
@@ -144,8 +149,8 @@ function rifle(t, empty, seconds, w) {
     ? key(t, [
         [0.65, 0],
         [0.73, 1],
-        [0.81, 1],
-        [0.9, 0],
+        [0.82, 1],
+        [0.93, 0],
       ])
     : 0;
   const slam = empty ? bump(t, release, 0.06) : 0;
@@ -167,18 +172,15 @@ function rifle(t, empty, seconds, w) {
   return {
     roll: envelope * (-0.52 + charge * 0.32) + slam * 0.04,
     gun: {
-      x: tilt.x * envelope + charge * 0.02,
-      y: tilt.y * envelope + punch * 0.01,
+      x: tilt.x * envelope + reach * 0.07,
+      y: tilt.y * envelope + punch * 0.01 - reach * 0.05,
       z: tilt.z * envelope + slam * 0.014,
       yaw: tilt.yaw * envelope - charge * 0.1,
       pitch: tilt.pitch * envelope + punch * 0.035 - slam * 0.02,
     },
     hand,
-    handOffset: add3(
-      add3(handOffset, [0, 0.012, 0], punch),
-      [0, 0, bolt - 0.055],
-      reach,
-    ),
+    handOffset: add3(handOffset, [0, 0.012, 0], punch),
+    handPitch,
     reach,
     magOffset,
     magPitch,
@@ -282,10 +284,11 @@ function lmg(t, empty) {
     [slap, 0],
   ]);
   const hand = key(t, [
-    [0.22, 0],
-    [0.3, 1],
-    [0.62, 1],
-    [0.68, 0],
+    // Changes its grip while it holds the feed cover, so it goes straight to and from the box.
+    [0.12, 0],
+    [0.18, 1],
+    [0.73, 1],
+    [slap, 0],
   ]);
   const handOffset = key(t, [
     [0.3, ZERO],
@@ -299,27 +302,25 @@ function lmg(t, empty) {
   // The hand goes up to the feed cover to open it and again to slap it shut, then (empty)
   // to the charging handle.
   const reach = Math.max(
-    key(t, [
-      [0.04, 0],
-      [0.12, 1],
-      [0.18, 1],
-      [0.23, 0],
-    ]),
-    key(t, [
-      [0.68, 0],
-      [0.73, 1],
-      [slap, 1],
-      [0.83, 0],
-    ]),
-    empty
+      key(t, [
+        [0.03, 0],
+        [0.12, 1],
+        [0.18, 1],
+        [0.27, 0],
+      ]),
+      key(t, [
+        [0.63, 0],
+        [0.72, 1],
+        [empty ? 0.91 : 0.79, 1],
+        [empty ? 0.98 : 0.89, 0],
+      ]),
+    ),
+    reachTo = empty
       ? key(t, [
-          [0.82, 0],
+          [0.79, 0],
           [0.86, 1],
-          [0.91, 1],
-          [0.96, 0],
         ])
-      : 0,
-  );
+      : 0;
   const bolt = empty
     ? t < 0.86
       ? 0
@@ -342,19 +343,17 @@ function lmg(t, empty) {
   return {
     roll: envelope * -0.24 + shut * 0.03,
     gun: {
-      x: -0.05 * envelope,
-      y: 0.05 * envelope + punch * 0.008 - shut * 0.01,
+      // Dips and slides aside while the hand is on top, to keep the arm off the crosshair.
+      x: -0.05 * envelope + reach * 0.06,
+      y: 0.05 * envelope + punch * 0.008 - shut * 0.01 - reach * 0.06,
       z: 0.02 * envelope + slam * 0.012,
       yaw: 0.12 * envelope,
       pitch: 0.1 * envelope + punch * 0.025 - shut * 0.03,
     },
     hand,
-    handOffset: add3(
-      add3(handOffset, [0, 0.01, 0], punch),
-      [0, 0, bolt],
-      reach,
-    ),
+    handOffset: add3(handOffset, [0, 0.01, 0], punch),
     reach,
+    reachTo,
     magOffset: add3(magOffset, [0, 0.01, 0], punch),
     magPitch: 0,
     bolt,
@@ -409,6 +408,147 @@ function magPivot(base) {
   return base.magPivot;
 }
 
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const unit = (v) => {
+  const l = Math.hypot(...v) || 1;
+  return v.map((n) => n / l);
+};
+const lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+// A hand frame { o, m }: origin on the back of the wrist, axes toward the fingers, out of the
+// back of the hand and toward the thumb. Read from the hand's first triangle, which spans the
+// back of the wrist from the thumb side to the little finger side and then runs forward.
+function handFrame(data, start) {
+  const at = (i) => [0, 1, 2].map((k) => data[start + i * 9 + k]),
+    [a, b, c] = [at(0), at(1), at(2)],
+    z = unit(add3(a, b, -1)),
+    along = add3(c, b, -1),
+    x = unit(add3(along, z, -dot3(along, z)));
+  return { o: a, m: [x, cross3(z, x), z] };
+}
+// Turn from frame `p` to frame `q` by the fraction t, the short way round.
+function turn(p, q, t) {
+  if (t <= 0) return p;
+  // Rotation taking p's axes to q's, as axis and angle.
+  const r = [0, 1, 2].map((i) =>
+      [0, 1, 2].map((j) => p.reduce((s, _, k) => s + q[k][i] * p[k][j], 0)),
+    ),
+    axis = [r[2][1] - r[1][2], r[0][2] - r[2][0], r[1][0] - r[0][1]],
+    s = Math.hypot(...axis),
+    angle = Math.atan2(s, r[0][0] + r[1][1] + r[2][2] - 1);
+  if (s < 1e-5) return q;
+  const n = axis.map((v) => v / s),
+    c = Math.cos(angle * t),
+    sn = Math.sin(angle * t);
+  return p.map((v) => {
+    const w = cross3(n, v),
+      d = dot3(n, v) * (1 - c);
+    return v.map((e, i) => e * c + w[i] * sn + n[i] * d);
+  });
+}
+// Palm against the receiver's left side, wrist low, fingers hooked over the top: how the support
+// hand works a charging handle or the feed cover with the forearm still below the sight line.
+const OVER = (() => {
+  const x = unit([0.72, 0.5, -0.4]),
+    z = unit(add3([0, 0, 1], x, -x[2]));
+  return [x, cross3(z, x), z];
+})();
+// Where the hooked fingers sit in the hand's own frame.
+const HOOK = [0.15, -0.05, 0];
+// What the support hand needs from a mesh: its frame in both grips and the points it works.
+function supportRig(base, start) {
+  if (base.supportRig) return base.supportRig;
+  const box = (name) => {
+    const p = base.parts.find((q) => q.name === name);
+    if (!p) return null;
+    const min = [Infinity, Infinity, Infinity],
+      max = [-Infinity, -Infinity, -Infinity];
+    for (let k = p.start; k < p.end; k += 9)
+      for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], base[k + i]);
+        max[i] = Math.max(max[i], base[k + i]);
+      }
+    return { min, max };
+  };
+  const handle = box("bolt"),
+    cover = box("cover"),
+    bolt = handle ? lerp3(handle.min, handle.max, 0.5) : [0, 0.02, 0];
+  base.supportRig = {
+    rest: handFrame(base, start),
+    alt: handFrame(base.supportAlt, 0),
+    bolt,
+    // The latch at the back of the cover.
+    cover: cover ? [0, cover.min[1] + 0.02, cover.max[2] - 0.04] : bolt,
+  };
+  return base.supportRig;
+}
+// Carry the support hand between its grips. The hand turns as one rigid piece while its fingers
+// blend in its own frame, so it never flattens part way; the arm follows from the wrist, less
+// and less toward the shoulder, which stays put.
+function moveSupport(base, out, pose) {
+  const g = pose.hand || 0,
+    reach = pose.reach || 0,
+    offset = pose.handOffset || ZERO;
+  if (!g && !reach) return;
+  const { start, end } = base.parts.find((p) => p.name === "support"),
+    armStart = base.parts.find((p) => p.name === "forearm").start,
+    alt = base.supportAlt,
+    { rest, alt: held, bolt, cover } = supportRig(base, start);
+  // Magazine grip: rock with the magazine, then follow its path.
+  const [pivotY, pivotZ] = magPivot(base),
+    pitch = (pose.handPitch || 0) * g,
+    c = Math.cos(pitch),
+    s = Math.sin(pitch),
+    rock = ([x, y, z]) => [x, y * c - z * s, y * s + z * c];
+  let m = turn(rest.m, held.m, g).map(rock);
+  const grip = lerp3(rest.o, held.o, g);
+  let o = rock([grip[0], grip[1] - pivotY, grip[2] - pivotZ]);
+  o = add3([o[0], o[1] + pivotY, o[2] + pivotZ], offset);
+  if (reach) {
+    const point = add3(
+        lerp3(cover, bolt, pose.reachTo),
+        [0, 0, 1],
+        (pose.bolt || 0) * pose.reachTo,
+      ),
+      at = OVER.reduce((p, axis, i) => add3(p, axis, -HOOK[i]), point);
+    m = turn(m, OVER, reach);
+    o = lerp3(o, at, reach);
+    // Swing out to the left on the way, clear of the gun.
+    o[0] -= 0.09 * Math.sin(Math.PI * reach);
+  }
+  const wrist = add3(o, grip, -1),
+    local = (f, data, k) => {
+      const v = [0, 1, 2].map((i) => data[k + i] - f.o[i]),
+        n = [data[k + 3], data[k + 4], data[k + 5]];
+      return [f.m.map((a) => dot3(a, v)), f.m.map((a) => dot3(a, n))];
+    },
+    world = (v) =>
+      [0, 1, 2].map((i) => m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2]);
+  for (let k = start; k < end; k += 9) {
+    const j = k - start;
+    if (k < armStart) {
+      const [p0, n0] = local(rest, base, k),
+        [p1, n1] = local(held, alt, j),
+        p = world(lerp3(p0, p1, g)),
+        n = world(lerp3(n0, n1, g));
+      for (let i = 0; i < 3; i++) {
+        out[k + i] = o[i] + p[i];
+        out[k + 3 + i] = n[i];
+      }
+      continue;
+    }
+    for (let i = 0; i < 6; i++)
+      out[k + i] = base[k + i] + (alt[j + i] - base[k + i]) * g;
+    const far = Math.hypot(...grip.map((v, i) => out[k + i] - v)),
+      follow = 1 - smooth(clamp01((far - 0.08) / 0.75));
+    for (let i = 0; i < 3; i++) out[k + i] += wrist[i] * follow;
+  }
+}
+
 // Reuse one typed array per cached mesh; reload frames never add cache entries.
 // Copy the immutable base mesh, move named components, then cant the whole weapon.
 export function animateWeapon(base, out, pose) {
@@ -416,8 +556,8 @@ export function animateWeapon(base, out, pose) {
   const [pivotY, pivotZ] = magPivot(base);
   const mc = Math.cos(pose.magPitch || 0),
     ms = Math.sin(pose.magPitch || 0);
-  const mag = pose.magOffset || ZERO,
-    handOffset = pose.handOffset || ZERO;
+  const mag = pose.magOffset || ZERO;
+  if (base.supportAlt) moveSupport(base, out, pose);
   for (const { name, start, end } of base.parts || []) {
     for (let k = start; k < end; k += 9) {
       if (name === "magazine") {
@@ -434,28 +574,11 @@ export function animateWeapon(base, out, pose) {
       }
       if (name === "slide") out[k + 2] += pose.slide || 0;
       if (name === "bolt") out[k + 2] += pose.bolt || 0;
-      // The support hand morphs from its handguard grip to its magazine grip (same
-      // topology, so positions and normals blend vertex by vertex), then follows its path.
-      if (name === "support") {
-        const alt = base.supportAlt,
-          g = pose.hand || 0;
-        if (alt && g > 0)
-          for (let i = 0; i < 6; i++)
-            out[k + i] = base[k + i] + (alt[k - start + i] - base[k + i]) * g;
-        // Reaching for the charging handle or feed cover moves the hand fully and fades out
-        // up the forearm, so the shoulder stays put instead of the whole arm sweeping.
-        const reach =
-          (pose.reach || 0) *
-          clamp01((0.45 - (alt ? alt[k - start + 2] : out[k + 2])) / 0.45);
-        out[k] += handOffset[0] + reach * 0.04;
-        out[k + 1] += handOffset[1] + reach * 0.11;
-        out[k + 2] += handOffset[2] + reach * 0.08;
-      }
       // Rotate the LMG cover about its hinge and rotate its normals by the same angle.
       if (name === "cover") {
         // Hinged where the mesh measured its front-top edge.
         const [hy, hz] = base.coverPivot;
-        const a = -(pose.cover || 0) * 1.25,
+        const a = -(pose.cover || 0) * 0.95,
           c = Math.cos(a),
           s = Math.sin(a),
           y = out[k + 1] - hy,

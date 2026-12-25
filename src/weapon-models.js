@@ -1,4 +1,4 @@
-// Weapon meshes as packed position/normal/colour vertices: the Project A2B models (see
+// Weapon meshes as packed position/normal/colour vertices: the gun models (see
 // a2b-guns.js), the reflex dot, the muzzle flash and, in gameplay, the hands. Named part ranges
 // let the reload animation move components without rebuilding topology.
 import { characterStyle } from "./model-style.js";
@@ -136,7 +136,9 @@ export function weaponMesh(
   return result;
 }
 
-// Project the same mesh into a 2D canvas for a lightweight static armory preview.
+// Draw the same mesh into a 2D canvas for a lightweight static armory preview, with a small
+// depth-buffered rasterizer (twice the canvas resolution, averaged down) instead of a second
+// WebGL context.
 export function previewWeapon(canvas, index, finish, optic) {
   const ctx = canvas.getContext("2d"),
     mesh = weaponMesh(index, finish, optic);
@@ -167,35 +169,61 @@ export function previewWeapon(canvas, index, finish, optic) {
     ),
     ox = w / 2 - ((x0 + x1) / 2) * scale,
     oy = h / 2 - ((y0 + y1) / 2) * scale;
-  const faces = [];
+  const S = 2,
+    W = w * S,
+    depth = new Float32Array(W * h * S).fill(-Infinity),
+    shade = new Float32Array(W * h * S * 3);
   for (let i = 0; i < mesh.length; i += 27) {
-    const points = [];
-    let depth = 0;
-    for (let j = 0; j < 3; j++) {
-      const k = i + j * 9,
-        [x, y] = flat(k);
-      points.push([ox + x * scale, oy + y * scale]);
-      depth += mesh[k] - mesh[k + 2] * 0.18;
-    }
+    // Depth runs along the direction the slanted projection above looks down.
+    const [a, b, c] = [i, i + 9, i + 18].map((k) => {
+      const [x, y] = flat(k);
+      return [
+        (ox + x * scale) * S,
+        (oy + y * scale) * S,
+        mesh[k] + mesh[k + 1] * 0.2 + mesh[k + 2] * 0.36,
+      ];
+    });
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) continue;
     const light =
       0.64 +
       0.36 *
         Math.max(0, mesh[i + 3] * 0.5 + mesh[i + 4] * 0.8 + mesh[i + 5] * 0.3);
-    faces.push({
-      points,
-      depth,
-      color: `rgb(${[6, 7, 8].map((k) => Math.round(mesh[i + k] * light * 255)).join(",")})`,
-    });
+    const top = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
+      bottom = Math.min(h * S - 1, Math.ceil(Math.max(a[1], b[1], c[1]))),
+      left = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
+      right = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    for (let py = top; py <= bottom; py++)
+      for (let px = left; px <= right; px++) {
+        const x = px + 0.5,
+          y = py + 0.5,
+          u = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area,
+          v = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const d = u * a[2] + v * b[2] + (1 - u - v) * c[2],
+          at = py * W + px;
+        if (d <= depth[at]) continue;
+        depth[at] = d;
+        for (let k = 0; k < 3; k++) shade[at * 3 + k] = mesh[i + 6 + k] * light;
+      }
   }
-  // Paint back-to-front to approximate triangle visibility without creating a second WebGL context.
-  faces.sort((a, b) => a.depth - b.depth);
-  for (const f of faces) {
-    ctx.beginPath();
-    f.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = f.color;
-    ctx.fill();
-  }
+  const image = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const sum = [0, 0, 0];
+      let hit = 0;
+      for (let q = 0; q < S * S; q++) {
+        const at = (y * S + Math.floor(q / S)) * W + x * S + (q % S);
+        if (depth[at] === -Infinity) continue;
+        hit++;
+        for (let k = 0; k < 3; k++) sum[k] += shade[at * 3 + k];
+      }
+      if (!hit) continue;
+      const o = (y * w + x) * 4;
+      for (let k = 0; k < 3; k++) image.data[o + k] = (sum[k] / hit) * 255;
+      image.data[o + 3] = (hit / (S * S)) * 255;
+    }
+  ctx.putImageData(image, 0, 0);
 }
 
 // Height of the sight line above the viewmodel origin, for aiming down sights.

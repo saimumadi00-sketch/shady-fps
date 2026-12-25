@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { OfflineSimulation } from "../src/game.js";
 import { Arena, NavigationSystem } from "../src/world.js";
+import { isDetail } from "../src/renderer.js";
+import { SHAPES } from "../src/shapes.js";
 import { TDM_MAPS, tdmMap, tdmOverview } from "../src/maps/tdm-maps.js";
 
 const near = (a, b) => Math.abs(a - b) < 1e-6;
@@ -124,3 +126,20 @@ for (const map of TDM_MAPS)
         );
       }
   });
+
+// The Low preset may thin out decoration, but never anything that stops a player or a bullet.
+test("low detail lightens Old Dhaka by over 30% and keeps all cover", () => {
+  const { boxes, solids, look, bounds } = new Arena("tdm", "dhaka"),
+    arena = { boxes, solids, look, bounds },
+    triangles = (list) =>
+      list
+        .filter((b) => !b.hidden)
+        .reduce((n, b) => n + SHAPES[b.shape || "box"].length / 18, 0),
+    main = boxes.filter((b) => !isDetail(arena, b));
+  assert.ok(triangles(main) < triangles(boxes) * 0.7);
+  assert.ok(solids.every((b) => main.includes(b)));
+  const yard = new Arena("tdm", "yard");
+  assert.ok(!yard.boxes.some((b) => isDetail(yard, b)));
+  // The lobby draws older maps as a bare scene of boxes under a sky.
+  assert.equal(isDetail({ look: {} }, yard.boxes[0]), false);
+});

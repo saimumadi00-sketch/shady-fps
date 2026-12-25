@@ -1,6 +1,5 @@
-// The one Settings screen, rendered into the lobby's Settings dialog and the arena's Settings
-// tab, so both pages show the same options grouped the way shooter players expect:
-// Profile, Controls, Key bindings, Audio, Video. Values live in SettingsManager.
+// The one Settings screen, rendered into the Settings drawer and grouped the way shooter
+// players expect: Profile, Audio, Controls, Video, Key bindings. Values live in SettingsManager.
 import {
   ACTIONS,
   DEFAULT_BINDINGS,
@@ -25,6 +24,11 @@ export function settingsPanelHTML({ buttonClass = "secondary-button" } = {}) {
     <h3 id="set-profile">Profile</h3>
     <label class="set-field">Callsign<input id="callsign" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="You" /></label>
   </section>
+  <section class="set-group" aria-labelledby="set-audio">
+    <h3 id="set-audio">Audio</h3>
+    ${check("sound", "Sound")}
+    ${range("volume", "Volume", 0, 100, 5)}
+  </section>
   <section class="set-group" aria-labelledby="set-controls">
     <h3 id="set-controls">Controls</h3>
     ${range("sensitivity", "Mouse sensitivity", 0.4, 2, 0.1)}
@@ -32,18 +36,6 @@ export function settingsPanelHTML({ buttonClass = "secondary-button" } = {}) {
     ${range("touchSensitivity", "Touch look sensitivity", 0.4, 2, 0.1)}
     ${check("invertY", "Invert vertical look")}
     <p id="controlsHelp" class="set-note"></p>
-  </section>
-  <section class="set-group keys-group" aria-labelledby="set-keys">
-    <h3 id="set-keys">Key bindings</h3>
-    <div id="keybinds" class="keybinds"></div>
-    <p id="keybindStatus" class="set-note" aria-live="polite">Select a key to change it. Esc cancels.</p>
-    <p class="set-note">Mouse: left fire · right aim · wheel swap · Esc pause</p>
-    <button id="resetBindings" type="button" class="${buttonClass}">Reset keys</button>
-  </section>
-  <section class="set-group" aria-labelledby="set-audio">
-    <h3 id="set-audio">Audio</h3>
-    ${check("sound", "Sound")}
-    ${range("volume", "Volume", 0, 100, 5)}
   </section>
   <section class="set-group" aria-labelledby="set-video">
     <h3 id="set-video">Video</h3>
@@ -54,14 +46,25 @@ export function settingsPanelHTML({ buttonClass = "secondary-button" } = {}) {
       ["#ffbf69", "Amber"],
       ["#ff6b9d", "Pink"],
     ])}
+    <figure class="sight-picture" aria-label="Crosshair preview">
+      <div class="reticle"><i></i><i></i><i></i><i></i></div>
+    </figure>
     ${select("quality", "Graphics", [
       ["low", "Low"],
       ["medium", "Medium"],
       ["high", "High"],
     ])}
     ${check("autoQuality", "Auto resolution")}
+    ${check("limitFps", "Limit to 30 fps (cooler, saves battery)")}
     ${check("showStats", "Show performance stats")}
     ${check("reducedMotion", "Reduced motion")}
+  </section>
+  <section class="set-group keys-group" aria-labelledby="set-keys">
+    <h3 id="set-keys">Key bindings</h3>
+    <div id="keybinds" class="keybinds"></div>
+    <p id="keybindStatus" class="set-note" aria-live="polite">Select a key to change it. Esc cancels.</p>
+    <p class="set-note">Mouse: left fire · right aim · wheel swap · Esc pause</p>
+    <button id="resetBindings" type="button" class="${buttonClass}">Reset keys</button>
   </section>
 </div>`;
 }

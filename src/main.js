@@ -1,7 +1,12 @@
 // Application entry point: connects DOM menus, input, simulation, rendering, and offline installation.
 import { NetworkClient } from "./network.js";
 import { InputManager } from "./input.js";
-import { SettingsManager, QualityManager, AudioManager } from "./settings.js";
+import {
+  SettingsManager,
+  QualityManager,
+  AudioManager,
+  frameDue,
+} from "./settings.js";
 import { FrameTimings } from "./frame-timings.js";
 import { FootstepTracker, ImpactTracker, lineOfSound } from "./audio.js";
 import { outpostMap } from "./outpost-map.js";
@@ -13,6 +18,7 @@ import { Customization } from "./customization.js";
 import { settingsPanelHTML, mountKeybinds } from "./settings-panel.js";
 import { actionKeys, keyLabel } from "./bindings.js";
 import { initOperatorSelect } from "./operator-select.js";
+import { paintScene, paintMapCards } from "./lobby-scene.js";
 import {
   SIDEARM,
   CLASS_IDS,
@@ -64,13 +70,13 @@ function weaponInfo(selectId, infoId) {
 // Switch control hints and touch overlays without restarting the match.
 function controls() {
   document.body.classList.toggle("touch-mode", input.touch);
-  if (game) game.controlHint = input.touch ? "Swap: primary or pistol" : "";
   $("touch").hidden = !input.touch || !input.active;
   const b = input.bindings;
   $("hint").textContent =
     input.mouseFallback && !input.touch
       ? "Mouse capture unavailable: hold the right button and drag to aim"
-      : `Mouse aim · ${actionKeys(b, "sprint")} then ${actionKeys(b, "crouch")} to slide · ${keyLabel(b.jump)} cancels`;
+      : `${actionKeys(b, "sprint")} then ${actionKeys(b, "crouch")} to slide · ${keyLabel(b.swap)} or wheel swaps weapon · Esc pauses`;
+  $("hint").dataset.keep = String(input.mouseFallback && !input.touch);
   $("controlsHelp").textContent = input.touch
     ? "Left stick move · SPRINT locks a run (or push the stick fully) · Drag the right side to look · Hold FIRE and drag to steer while shooting · AIM toggles sights · CROUCH, or slide while sprinting · JUMP, also cancels a slide · RELOAD · SWAP primary / pistol · PAUSE top right"
     : "";
@@ -114,6 +120,35 @@ try {
     option.textContent = m.name;
     $("matchMap").append(option);
   }
+  // The Mission drawer's map cards: every TDM map, then the Conquest arena.
+  const mapCards = [
+    ...TDM_MAPS.map((m) => ({ mode: "tdm", map: m.id, name: m.name })),
+    { mode: "conquest", map: "outpost", name: "Outpost" },
+  ].map((pick) => {
+    const card = document.createElement("button"),
+      name = document.createElement("b"),
+      mode = document.createElement("span"),
+      art = document.createElement("canvas"),
+      on = pick.mode === game.mode && pick.map === game.arena.mapId;
+    card.type = "button";
+    card.className = "map-card";
+    card.setAttribute("aria-pressed", String(on));
+    name.textContent = pick.name;
+    mode.textContent =
+      pick.mode === "conquest" ? "Conquest" : "Team Deathmatch";
+    art.width = 320;
+    art.height = 180;
+    art.setAttribute("aria-hidden", "true");
+    card.append(art, name, mode);
+    card.addEventListener("click", () => {
+      if (on) return;
+      params.set("mode", pick.mode);
+      if (pick.mode === "tdm") params.set("map", pick.map);
+      location.search = params.toString();
+    });
+    $("mapPicker").append(card);
+    return { ...pick, art };
+  });
   $("matchMapField").hidden = game.mode === "conquest";
   $("matchMap").value = game.mode === "conquest" ? TDM_MAPS[0].id : game.mapId;
   $("matchMap").addEventListener("change", () => {
@@ -159,7 +194,8 @@ try {
     input.setBindings(b);
     input.invertY = v.invertY;
     hud.showStats = v.showStats || params.has("debug");
-    hud.keyHint = `${keyLabel(b.primary)} primary · ${keyLabel(b.sidearm)} pistol · ${keyLabel(b.swap)} or wheel to swap`;
+    hud.slotKeys = [keyLabel(b.primary), keyLabel(b.sidearm)];
+    hud.reloadKey = keyLabel(b.reload);
     hud.slideKey = actionKeys(b, "crouch");
     hud.jumpKey = keyLabel(b.jump);
     document.body.classList.toggle("reduced-motion", v.reducedMotion);
@@ -267,7 +303,10 @@ try {
     } catch {}
   });
   // Operator cards, stage and tabs drive the class and weapon selects above.
-  const operators = initOperatorSelect();
+  const operators = initOperatorSelect({
+    // The map cards are drawn when first seen, so the menu itself stays quick to load.
+    onMission: () => paintMapCards(mapCards),
+  });
   $("progress").textContent = "100%";
   // Resume from a user gesture so the browser can grant pointer lock and audio access.
   async function resume() {
@@ -313,6 +352,7 @@ try {
       return;
     }
     game.match.state = "menu";
+    idleRenderTime = Infinity;
     input.active = false;
     input.clear();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -333,10 +373,25 @@ try {
       weaponMesh(order.shift(), "graphite", "iron", false, true);
       idle(next);
     };
-    idle(next);
+    // The backdrop comes first: it is on screen, the hands are not.
+    idle(() => {
+      const scene = $("lobbyScene"),
+        k = Math.min(1.5, devicePixelRatio || 1);
+      scene.width = Math.min(1920, scene.clientWidth * k);
+      scene.height = (scene.width * scene.clientHeight) / scene.clientWidth;
+      try {
+        paintScene(scene, game.arena);
+        scene.classList.add("ready");
+      } catch (e) {
+        // Decoration only: the plain sky behind it stays.
+        console.warn("Lobby backdrop unavailable", e);
+      }
+      idle(next);
+    });
+    hud.warm(idle);
   }
   $("play").textContent = "Deploy";
-  $("status").textContent = "ready: you and 9 bots, no network needed";
+  $("status").textContent = "You and 9 bots, offline";
   $("play").onclick = start;
   $("resume").onclick = resume;
   $("restart").onclick = start;
@@ -361,7 +416,7 @@ try {
     $("roomTeam").value = params.get("team") === "1" ? "1" : "0";
     $("play").disabled = true;
     $("play").textContent = "Waiting for room";
-    $("status").textContent = "private room for up to 10 players";
+    $("status").textContent = "Private room for up to 10 players";
     $("tagline").textContent = "Invite friends, pick a team, play together";
     $("scoreTarget").textContent =
       game.mode === "conquest" ? "Tickets · hold sectors" : "First to 30";
@@ -372,7 +427,10 @@ try {
     network = new NetworkClient(game, input, {
       sensitivity: () => settings.aim,
       onState(packet) {
-        $("matchMode").disabled = $("matchMap").disabled = true;
+        $("matchMode").disabled =
+          $("matchMap").disabled =
+          $("mapPicker").disabled =
+            true;
         $("roomCode").value = packet.code;
         $("roomMessage").textContent =
           `Room ${packet.code} · ${packet.host ? "you are the host" : "the host starts the match"} · ${{ menu: "waiting", playing: "playing", ended: "ended", paused: "paused" }[packet.match.state] || packet.match.state}`;
@@ -433,6 +491,7 @@ try {
           "callsign",
           "matchMode",
           "matchMap",
+          "mapPicker",
         ])
           $(id).disabled = false;
         $("copyRoom").hidden =
@@ -534,6 +593,7 @@ try {
   // Use wall time for presentation and bounded fixed steps for deterministic gameplay.
   function frame(now) {
     requestAnimationFrame(frame);
+    if (!frameDue(now - last, settings.values.limitFps)) return;
     const raw = (now - last) / 1000;
     last = now;
     if (document.hidden || contextLost) {
@@ -565,11 +625,15 @@ try {
       $("end").hidden = false;
       localPaused = false;
       hud.end(game);
+      // Cyan, Ember or neither: the results sheet takes the winner's colour.
+      $("end").dataset.winner = String(game.match.winner);
     }
     if (network && game.match.state === "playing") network.updateView(raw);
     // Static menus do not need a full-rate GPU loop.
     idleRenderTime += raw;
-    if (game.match.state === "playing" || idleRenderTime >= 0.1) {
+    // Behind the setup screen nothing is visible, so one frame every few seconds is enough.
+    const rest = $("menu").hidden ? 0.1 : 5;
+    if (game.match.state === "playing" || idleRenderTime >= rest) {
       network?.renderActors(now);
       // Surround audio: the listener follows the camera; footsteps come from (interpolated) poses.
       if (game.match.state === "playing") {
@@ -587,8 +651,7 @@ try {
       const renderStart = performance.now();
       const playing = game.match.state === "playing";
       renderer.render(game, quality, game.time, playing ? timings : null);
-      if (playing)
-        timings.add("render", performance.now() - renderStart);
+      if (playing) timings.add("render", performance.now() - renderStart);
       if (game.match.state === "playing") {
         hud.frame(game, renderer);
         // Incoming fire dulls what you hear as well as what you see.
